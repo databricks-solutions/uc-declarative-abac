@@ -40,7 +40,7 @@ dev = [
     "pytest>=8.0",
     "pytest-cov>=7.0",
     "sqlglot>=20.0",
-    "ruff==0.17.2",
+    "ruff==0.17.6",
 ]
 docs = [
     "sphinx>=8.0",
