@@ -49,7 +49,9 @@ Omit `--profile` entirely to let the SDK pick whichever source is configured in 
 Whichever identity the engine authenticates as (typically a service principal for automation) must hold:
 
 - **Workspace admin** on the target workspace: needed to fetch users, service principals, and groups from the account identity API
-- **Metastore admin** on the target metastore: needed to create, alter, and manage catalogs, schemas, tables, volumes, functions, tags, grants, masks, and filters
+- **Metastore admin OR catalog `owner` of each managed catalog**: needed to manage catalogs, schemas, tables, volumes, functions, tags, grants, masks, and filters _(if it's not possible to get catalog `owner`, then schema `owner` for each managed schema can still work)_
 - **Governed tag `creator` and `manager`** on the account: needed to create and update account-level governed tags (tag policies) under `resources.governed_tags`
 - **`MANAGE DISCOVERY`**: needed when creating, updating, or deleting Discovery domains
 - **Group `manager` on each managed group**: needed to add and remove members of the account groups under `resources.groups` when `--group-modification-scopes` is active. The engine automatically receives the `manager` role on any group it creates via `--group-creation-scopes`, so groups created by the engine are manageable without further grants. For pre-existing groups, the role must be granted to the engine principal out of band
+
+**NOTE:** The over-privileged `account_admin` role is not required and so should **not** be added to the running principal.
