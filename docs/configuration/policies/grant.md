@@ -59,6 +59,26 @@ If multiple tags are specified, the policy applies only to objects carrying **al
 
 Omitting tag predicates from a grant policy applies the privileges directly to the object the policy is attached to, regardless of matching. For example, a tagless `read_volume` policy attached to a volume grants `READ_VOLUME` on that fully qualified volume, not on its containing schema.
 
+(grant-tagless-descendants)=
+
+### Tagless policies with a descendant `for`
+
+When a tagless policy sets {ref}`for <grant-for-field>` to a type below its attachment (`schema` on a catalog, or `table` or `volume` on a catalog or schema), it grants on **every** object of that type under the attachment, whether or not the object is declared or tagged in config. This includes objects created outside the framework, and objects created later are covered on the next run. Nothing is granted on the attachment itself. A `for` that is unset or equal to the attachment type still targets the attachment only. A tagless `for` that can never match, such as `for: catalog` on a schema, fails config load.
+
+```{code-block} yaml
+resources:
+  catalogs:
+    example_catalog:
+      policies:
+        - name: manage_all_child_schemas
+          type: grant
+          for: schema
+          privileges: [manage]
+          to: [central-schema-managers]
+```
+
+`--privilege-management-scopes` still bounds the result: with `example_catalog.*` the policy covers every schema and never the catalog. The deploying identity needs ownership, `MANAGE`, or equivalent authority on each schema, and failed grants are reported as errors.
+
 (grant-use-cascade)=
 
 ## USE_CATALOG and USE_SCHEMA cascade

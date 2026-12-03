@@ -867,10 +867,11 @@ def _execute_changes(
     in_scope_actual_attributes = _filter_securable_attributes(
         actual_attributes, settings.securable_modification_scope
     )
+    desired_securables = compile_desired_securables(config)
     securable_diff = compute_securable_diff(
         desired_attributes,
         in_scope_actual_attributes,
-        compile_desired_securables(config),
+        desired_securables,
         actual_securables,
         resolver,
         change_logger,
@@ -912,6 +913,10 @@ def _execute_changes(
             governed_tag_names,
             change_logger,
             run_date=run_date,
+            securable_inventory={
+                (securable.securable_type, securable.full_name)
+                for securable in (*actual_securables, *desired_securables)
+            },
         )
         in_scope_compiled_privileges = {
             p

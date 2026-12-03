@@ -2350,6 +2350,7 @@ def test_orchestrator_excludes_nonexistent_target_tags_before_compiling_ancestor
         _governed_tag_names,
         _change_logger,
         run_date=None,
+        securable_inventory=(),
     ):
         captured_tags.update(desired_tags)
         if missing_tag not in desired_tags:
@@ -5587,3 +5588,182 @@ def test_orchestrator_creates_nested_groups_before_linking_membership(
     assert len(create_indices) == 2  # both groups created empty
     assert link_indices  # the parent's membership is linked
     assert max(create_indices) < min(link_indices)  # creates precede any linking
+
+
+# ---------------------------------------------------------------------------
+# Securable inventory for tagless descendant grant policies
+# ---------------------------------------------------------------------------
+
+_INVENTORY_CATALOG_CONFIG = {
+    "resources": {
+        "catalogs": {
+            "inv": {
+                "policies": [
+                    {
+                        "name": "inv_schema_managers",
+                        "type": "grant",
+                        "for": "schema",
+                        "privileges": ["manage"],
+                        "to": ["data_engineers"],
+                    }
+                ]
+            }
+        }
+    }
+}
+
+
+def _install_inventory_router(
+    monkeypatch, securable_rows: list[list], privilege_rows: list[list] | None = None
+) -> None:
+    def _route(response):
+        sql = (getattr(response, "_sql", "") or "").lower()
+        if "abac_policy_definitions" in sql:
+            return []
+        if "catalog_owner" in sql or "schema_owner" in sql or "routine_owner" in sql:
+            return securable_rows
+        if "_privileges" in sql:
+            return privilege_rows or []
+        return []
+
+    monkeypatch.setattr(
+        "uc_abac.helpers.unity_catalog._fetch_external_links_rows", _route
+    )
+
+
+def _capture_inventory(monkeypatch) -> list:
+    captured: list = []
+
+    def _compile_privileges(
+        _config,
+        desired_tags,
+        _governed_tag_names,
+        _change_logger,
+        run_date=None,
+        securable_inventory=(),
+    ):
+        captured.extend(securable_inventory)
+        return set()
+
+    monkeypatch.setattr(orchestrator, "compile_desired_privileges", _compile_privileges)
+    return captured
+
+
+def test_orchestrator_passes_actual_undeclared_securable_to_privilege_compiler_inventory(
+    tmp_yaml_dir, mock_workspace_client, monkeypatch
+):
+    root = tmp_yaml_dir({"resources/catalog.yaml": _INVENTORY_CATALOG_CONFIG})
+    setup_mock_workspace_empty_state(mock_workspace_client)
+    setup_mock_principals(mock_workspace_client, "data_engineers")
+    _install_inventory_router(
+        monkeypatch,
+        [
+            ["CATALOG", "inv", None, None, None, None],
+            ["SCHEMA", "inv.undeclared", None, None, None, None],
+        ],
+    )
+    captured = _capture_inventory(monkeypatch)
+
+    run(
+        config_dir=root,
+        workspace_client=mock_workspace_client,
+        warehouse_id="test-warehouse-id",
+        dry_run=True,
+        enable_tag_management=True,
+        enable_privilege_management=True,
+    )
+
+    assert (SecurableType.SCHEMA, "inv.undeclared") in set(captured)
+
+
+def test_orchestrator_passes_declared_nonexistent_securable_to_privilege_compiler_inventory(
+    tmp_yaml_dir, mock_workspace_client, monkeypatch
+):
+    config = {
+        "resources": {
+            "catalogs": {
+                "inv": {
+                    "schemas": [{"name": "declared_only"}],
+                }
+            }
+        }
+    }
+    root = tmp_yaml_dir({"resources/catalog.yaml": config})
+    setup_mock_workspace_empty_state(mock_workspace_client)
+    setup_mock_principals(mock_workspace_client, "data_engineers")
+    _install_inventory_router(monkeypatch, [["CATALOG", "inv", None, None, None, None]])
+    captured = _capture_inventory(monkeypatch)
+
+    run(
+        config_dir=root,
+        workspace_client=mock_workspace_client,
+        warehouse_id="test-warehouse-id",
+        dry_run=True,
+        enable_tag_management=True,
+        enable_privilege_management=True,
+        warn_on_nonexistent_securables=True,
+    )
+
+    assert (SecurableType.SCHEMA, "inv.declared_only") in set(captured)
+
+
+def test_orchestrator_does_not_revoke_manage_on_actual_undeclared_schema_when_tagless_for_schema_policy_covers_it(
+    tmp_yaml_dir, mock_workspace_client, monkeypatch
+):
+    root = tmp_yaml_dir({"resources/catalog.yaml": _INVENTORY_CATALOG_CONFIG})
+    setup_mock_workspace_empty_state(mock_workspace_client)
+    setup_mock_principals(mock_workspace_client, "data_engineers")
+    _install_inventory_router(
+        monkeypatch,
+        [
+            ["CATALOG", "inv", None, None, None, None],
+            ["SCHEMA", "inv.undeclared", None, None, None, None],
+        ],
+        privilege_rows=[["SCHEMA", "inv.undeclared", "data_engineers", "manage"]],
+    )
+
+    result = run(
+        config_dir=root,
+        workspace_client=mock_workspace_client,
+        warehouse_id="test-warehouse-id",
+        dry_run=True,
+        enable_tag_management=True,
+        enable_privilege_management=True,
+    )
+
+    assert not any(
+        p.securable_full_name == "inv.undeclared"
+        and p.privilege_type == PrivilegeType.MANAGE
+        for p in result.privilege_diff.to_revoke
+    )
+
+
+def test_orchestrator_grants_manage_on_actual_undeclared_schema_when_tagless_for_schema_policy_covers_it(
+    tmp_yaml_dir, mock_workspace_client, monkeypatch
+):
+    root = tmp_yaml_dir({"resources/catalog.yaml": _INVENTORY_CATALOG_CONFIG})
+    setup_mock_workspace_empty_state(mock_workspace_client)
+    setup_mock_principals(mock_workspace_client, "data_engineers")
+    _install_inventory_router(
+        monkeypatch,
+        [
+            ["CATALOG", "inv", None, None, None, None],
+            ["SCHEMA", "inv.undeclared", None, None, None, None],
+        ],
+    )
+
+    result = run(
+        config_dir=root,
+        workspace_client=mock_workspace_client,
+        warehouse_id="test-warehouse-id",
+        dry_run=True,
+        enable_tag_management=True,
+        enable_privilege_management=True,
+    )
+
+    assert any(
+        p.securable_type == SecurableType.SCHEMA
+        and p.securable_full_name == "inv.undeclared"
+        and p.privilege_type == PrivilegeType.MANAGE
+        for p in result.privilege_diff.to_grant
+    )

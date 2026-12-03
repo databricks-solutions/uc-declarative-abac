@@ -54,6 +54,7 @@ def compile_desired_privileges(
     governed_tag_names: set[str],
     change_logger: ChangeLogger,
     run_date: date | None = None,
+    securable_inventory: Iterable[tuple[SecurableType, str]] = (),
 ) -> set[SecurablePrivilege]:
     """Compute desired privileges by matching grant policies against desired tags.
 
@@ -70,6 +71,12 @@ def compile_desired_privileges(
     Policies that reference an ungoverned key are skipped (no privileges
     emitted) and an ``UngovernedTagError`` is logged on ``change_logger`` for
     every offender.
+
+    ``securable_inventory`` lists the known ``(type, full_name)`` securables and
+    is consulted only by tagless policies whose ``for`` is a strict descendant
+    type of the attachment (e.g. a catalog policy with ``for: schema``): those
+    grant on every inventory securable of that type inside the attachment, and
+    not on the attachment itself. Tagged policies are never widened by it.
     """
     if run_date is None:
         run_date = datetime.now(UTC).date()
@@ -81,7 +88,7 @@ def compile_desired_privileges(
         governed_tag_names,
         change_logger,
     )
-    return _match_policies(valid_policies, tag_index)
+    return _match_policies(valid_policies, tag_index, tuple(securable_inventory))
 
 
 def _drop_policies_with_ungoverned_tags(
@@ -234,15 +241,27 @@ def _policy_targets_securable_type(
 def _match_policy(
     policy: GrantPolicyConfig,
     tag_index: dict[str, tuple[SecurableType, set[tuple[str, str | None]]]],
+    securable_inventory: tuple[tuple[SecurableType, str], ...] = (),
 ) -> set[SecurablePrivilege]:
     """Match a single policy against the tag index and emit its privileges.
 
-    Tagless policies (empty tags) grant directly to their attached securable.
+    Tagless policies (empty tags) grant directly to their attached securable
+    when 'for' is unset or equals the attachment type. When 'for' is a
+    strictly-descendant type, they instead grant on every ``securable_inventory``
+    entry of that type located inside the attachment (dot-boundary scope check)
+    and emit nothing on the attachment itself.
     Policies with tags match securables within their scope (attached
-    securable and its children).
+    securable and its children); the inventory never widens them.
     """
     result: set[SecurablePrivilege] = set()
     if not policy.has_tags and not policy.has_any_of_tags:
+        if policy.targets_descendant_type:
+            for sec_type, full_name in securable_inventory:
+                if sec_type == policy.for_securable_type and _is_within_scope(
+                    full_name, policy
+                ):
+                    result |= _emit_privileges(sec_type, full_name, policy)
+            return result
         # Tagless policy — grant directly to the attached securable
         sec_type = policy.parent_securable_type
         if not _policy_targets_securable_type(policy, sec_type):
@@ -265,16 +284,19 @@ def _match_policy(
 def _match_policies(
     policies: list[GrantPolicyConfig],
     tag_index: dict[str, tuple[SecurableType, set[tuple[str, str | None]]]],
+    securable_inventory: tuple[tuple[SecurableType, str], ...] = (),
 ) -> set[SecurablePrivilege]:
     """Match policies against the tag index and emit compiled privileges.
 
-    Tagless policies (empty tags) grant directly to their attached securable.
+    Tagless policies (empty tags) grant directly to their attached securable,
+    or, when 'for' is a strictly-descendant type, to every matching
+    ``securable_inventory`` entry inside it (see ``_match_policy``).
     Policies with tags only match securables within their scope (attached
     securable and its children).
     """
     result: set[SecurablePrivilege] = set()
     for policy in policies:
-        result |= _match_policy(policy, tag_index)
+        result |= _match_policy(policy, tag_index, securable_inventory)
     return result
 
 
@@ -337,6 +359,7 @@ def match_grant_policy_privileges(
     config: ResourcesConfig,
     tags: Iterable[SecurableTag],
     run_date: date,
+    securable_inventory: Iterable[tuple[SecurableType, str]] = (),
 ) -> list[tuple[GrantPolicyConfig, frozenset[SecurablePrivilege]]]:
     """Pair every active grant policy with the privileges it alone would emit.
 
@@ -347,10 +370,13 @@ def match_grant_policy_privileges(
     matches desired tags. Unlike that function, policies referencing ungoverned tag
     keys are not dropped: this is attribution, not deployment, so there is nothing
     to protect. Privileges carry unresolved (config display-name) principals.
+    ``securable_inventory`` expands tagless descendant-``for`` policies exactly as
+    in ``compile_desired_privileges``.
     """
     tag_index = _build_tag_index(set(tags))
+    inventory = tuple(securable_inventory)
     return [
-        (policy, frozenset(_match_policy(policy, tag_index)))
+        (policy, frozenset(_match_policy(policy, tag_index, inventory)))
         for policy in _collect_policies(config)
         if is_active_grant_policy(policy, run_date)
     ]

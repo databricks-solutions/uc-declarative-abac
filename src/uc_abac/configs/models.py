@@ -750,11 +750,56 @@ def _privilege_applies(
     return entry in allowed
 
 
+_POLICY_TARGET_DESCENDANTS: dict[SecurableType, frozenset[SecurableType]] = {
+    SecurableType.CATALOG: frozenset(
+        {SecurableType.SCHEMA, SecurableType.TABLE, SecurableType.VOLUME}
+    ),
+    SecurableType.SCHEMA: frozenset({SecurableType.TABLE, SecurableType.VOLUME}),
+    SecurableType.TABLE: frozenset(),
+    SecurableType.VOLUME: frozenset(),
+}
+
+
 class GrantPolicyConfig(BasePolicyConfig):
     type: Literal[PolicyType.GRANT] = PolicyType.GRANT
     privileges: list[PrivilegeType | AbstractedPrivilegeType]
     to: list[str]
     expiry_date: date | None = None
+
+    @property
+    def targets_descendant_type(self) -> bool:
+        """Whether 'for' is a strictly-descendant type of the attachment
+        (catalog > schema > table|volume). False when 'for' is unset or equals
+        the attachment type. Single source of truth shared by the load-time
+        reachability check and the privileges compiler's inventory expansion."""
+        return (
+            self.for_securable_type
+            in _POLICY_TARGET_DESCENDANTS[self.parent_securable_type]
+        )
+
+    @model_validator(mode="after")
+    def _validate_tagless_for_is_reachable(self) -> GrantPolicyConfig:
+        """A tagless policy's 'for' must be its attachment type or a descendant type.
+
+        Without ``has_tags``/``has_any_of_tags`` the policy matches by securable
+        position alone, so it can only reach the securable it is attached to and
+        the securables beneath it. A ``for`` that is an ancestor or a sibling type
+        (table and volume are siblings) can never match anything, so it is
+        rejected at load time. Tagged policies and policies without ``for`` are
+        not constrained.
+        """
+        target = self.for_securable_type
+        if self.has_tags or self.has_any_of_tags or target is None:
+            return self
+        attached = self.parent_securable_type
+        if target != attached and not self.targets_descendant_type:
+            raise ValueError(
+                f"Policy '{self.name}': tagless policy with for: {target.value} "
+                f"attached to a {attached.value} can only target its attachment "
+                f"type or a descendant type; add has_tags/has_any_of_tags or "
+                f"change 'for'."
+            )
+        return self
 
     @model_validator(mode="after")
     def _validate_privileges_match_securable_type(self) -> GrantPolicyConfig:

@@ -5481,3 +5481,142 @@ def test_resources_config_accepts_mask_policy_using_return_function():
         )
     )
     assert config.catalogs["cat"].schemas[0].tables[0].policies[0].type == "mask"
+
+
+# ---------------------------------------------------------------------------
+# GrantPolicyConfig: tagless 'for' must be reachable from the attachment type
+# ---------------------------------------------------------------------------
+
+
+def _grant_policy_attached_to(attachment: str, policy: dict) -> dict:
+    """Wrap a grant policy dict under the given attachment securable type."""
+    if attachment == "catalog":
+        return {"catalogs": {"cat": {"name": "cat", "policies": [policy]}}}
+    if attachment == "schema":
+        schema = {"name": "sch", "policies": [policy]}
+    elif attachment == "table":
+        schema = {
+            "name": "sch",
+            "tables": [{"name": "tbl", "policies": [policy]}],
+        }
+    elif attachment == "volume":
+        schema = {
+            "name": "sch",
+            "volumes": [{"name": "vol", "policies": [policy]}],
+        }
+    else:
+        raise ValueError(attachment)
+    return {"catalogs": {"cat": {"name": "cat", "schemas": [schema]}}}
+
+
+def _tagless_grant(for_type: str | None, **overrides) -> dict:
+    policy = {
+        "name": "tagless_grant",
+        "type": "grant",
+        "privileges": ["read_metadata"],
+        "to": ["data_stewards"],
+    }
+    if for_type is not None:
+        policy["for"] = for_type
+    policy.update(overrides)
+    return policy
+
+
+@pytest.mark.parametrize(
+    ("attachment", "for_type"),
+    [
+        ("catalog", "catalog"),
+        ("catalog", "schema"),
+        ("catalog", "table"),
+        ("catalog", "volume"),
+        ("schema", "schema"),
+        ("schema", "table"),
+        ("schema", "volume"),
+        ("table", "table"),
+        ("volume", "volume"),
+    ],
+)
+def test_grant_policy_config_accepts_tagless_for_when_attachment_type_or_descendant(
+    attachment, for_type
+):
+    """A tagless grant policy loads when 'for' is its attachment type or a
+    strictly-descendant type."""
+    config = ResourcesConfig.model_validate(
+        _grant_policy_attached_to(attachment, _tagless_grant(for_type))
+    )
+    assert config.catalogs["cat"] is not None
+
+
+@pytest.mark.parametrize(
+    ("attachment", "for_type"),
+    [
+        ("schema", "catalog"),
+        ("table", "schema"),
+        ("table", "volume"),
+        ("table", "catalog"),
+        ("volume", "table"),
+        ("volume", "schema"),
+        ("volume", "catalog"),
+    ],
+)
+def test_grant_policy_config_rejects_tagless_for_when_not_attachment_type_or_descendant(
+    attachment, for_type
+):
+    """A tagless grant policy whose 'for' is an ancestor or sibling of its
+    attachment type can never match anything, so config load fails."""
+    with pytest.raises(ValidationError) as exc_info:
+        ResourcesConfig.model_validate(
+            _grant_policy_attached_to(attachment, _tagless_grant(for_type))
+        )
+    message = str(exc_info.value)
+    assert "tagless_grant" in message or "for" in message
+
+
+@pytest.mark.parametrize(
+    "tag_fields",
+    [
+        {"has_tags": {"domain": "analytics"}},
+        {"has_any_of_tags": {"domain": "analytics"}},
+    ],
+    ids=["has_tags", "has_any_of_tags"],
+)
+def test_grant_policy_config_accepts_tagged_for_when_not_reachable_from_attachment(
+    tag_fields,
+):
+    """The reachability rule applies only to tagless policies: a tagged
+    schema-attached policy with 'for: catalog' keeps loading as before."""
+    config = ResourcesConfig.model_validate(
+        _grant_policy_attached_to("schema", _tagless_grant("catalog", **tag_fields))
+    )
+    assert config.catalogs["cat"] is not None
+
+
+@pytest.mark.parametrize("attachment", ["catalog", "schema", "table", "volume"])
+def test_grant_policy_config_accepts_tagless_when_for_omitted(attachment):
+    """A tagless grant policy without 'for' is valid on every attachment type."""
+    config = ResourcesConfig.model_validate(
+        _grant_policy_attached_to(attachment, _tagless_grant(None))
+    )
+    assert config.catalogs["cat"] is not None
+
+
+def test_grant_policy_config_accepts_tagless_manage_for_schema_on_catalog():
+    """A catalog-attached tagless policy granting MANAGE on schemas loads."""
+    config = ResourcesConfig.model_validate(
+        _grant_policy_attached_to(
+            "catalog", _tagless_grant("schema", privileges=["manage"])
+        )
+    )
+    assert config.catalogs["cat"].policies[0].for_securable_type == SecurableType.SCHEMA
+
+
+def test_grant_policy_config_rejects_privilege_mismatch_for_reachable_tagless_for():
+    """Privilege compatibility is still enforced when 'for' is reachable
+    (select is not applicable to volume; read_volume is valid on schema via
+    inheritance, so it is not a mismatch example)."""
+    with pytest.raises(ValidationError):
+        ResourcesConfig.model_validate(
+            _grant_policy_attached_to(
+                "catalog", _tagless_grant("volume", privileges=["select"])
+            )
+        )
