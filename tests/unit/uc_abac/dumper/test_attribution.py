@@ -9,6 +9,7 @@ from uc_abac import ActualState
 from uc_abac.dumper import build_config_paths
 from uc_abac.resources.principals import Principal
 from uc_abac.resources.privileges import SecurablePrivilege
+from uc_abac.resources.securables import Securable
 from uc_abac.resources.tags import SecurableTag
 from uc_abac.types import PrincipalType, PrivilegeType, SecurableType
 from uc_abac.validator import load_config
@@ -457,3 +458,42 @@ def test_dumper_attribution_none_when_not_in_config(tmp_path: Path):
     assert paths.domain("nope") is None
     assert paths.group("nope", "999") is None
     assert paths.privilege(_select_on("main.sales.orders", "alice")) is None
+
+
+def test_attribution_privilege_path_covers_actual_undeclared_schema_for_tagless_for_schema_policy(
+    tmp_path: Path,
+):
+    catalog_file = _write(
+        tmp_path,
+        "catalog.yaml",
+        """
+resources:
+  catalogs:
+    main:
+      policies:
+        - name: schema_managers
+          type: grant
+          for: schema
+          privileges: [manage]
+          to: [alice]
+""",
+    )
+    state = _state(
+        securables=frozenset(
+            [
+                Securable(SecurableType.CATALOG, "main"),
+                Securable(SecurableType.SCHEMA, "main.undeclared"),
+            ]
+        ),
+        principals={"alice": _user("alice")},
+    )
+    privilege = SecurablePrivilege(
+        SecurableType.SCHEMA,
+        "main.undeclared",
+        Principal(PrincipalType.UNKNOWN, identifier="alice"),
+        PrivilegeType.MANAGE,
+    )
+
+    paths = _paths(tmp_path, state)
+
+    assert paths.privilege(privilege) == catalog_file

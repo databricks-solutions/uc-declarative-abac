@@ -122,8 +122,9 @@ def _build_privileges_dict(
     policy's file path (see the module docstring). Privileges granted to a config
     principal that can't be resolved are skipped."""
     result = {}
+    inventory = {(s.securable_type, s.full_name) for s in state.securables}
     for policy_cfg, privileges in match_grant_policy_privileges(
-        config, state.tags, run_date
+        config, state.tags, run_date, securable_inventory=inventory
     ):
         if policy_cfg.file_path is None:
             continue

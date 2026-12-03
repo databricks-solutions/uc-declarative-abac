@@ -48,6 +48,7 @@ def _compile(
     governed_tag_names: set[str] | None = None,
     change_logger: ChangeLogger | None = None,
     run_date: date | None = None,
+    securable_inventory: list[tuple[SecurableType, str]] | None = None,
 ) -> set[SecurablePrivilege]:
     names = (
         _GOVERNED_TAGS_IN_FIXTURES if governed_tag_names is None else governed_tag_names
@@ -59,6 +60,7 @@ def _compile(
         names,
         logger,
         run_date=run_date,
+        securable_inventory=securable_inventory or (),
     )
 
 
@@ -3369,3 +3371,338 @@ def test_privilege_compiler_match_grant_policy_privileges_ignores_ungoverned_tag
     policy, privileges = result[0]
     assert policy.name == "g"
     assert len(privileges) > 0
+
+
+# ---------------------------------------------------------------------------
+# Tagless policies with a descendant 'for' (securable inventory expansion)
+# ---------------------------------------------------------------------------
+
+_T = SecurableType
+
+
+def _priv(
+    securable_type: SecurableType,
+    name: str,
+    privilege: PrivilegeType,
+    principal: str = "team",
+) -> SecurablePrivilege:
+    return SecurablePrivilege(
+        securable_type=securable_type,
+        securable_full_name=name,
+        principal=Principal(principal_type=PrincipalType.UNKNOWN, name=principal),
+        privilege_type=privilege,
+    )
+
+
+def _tagless_catalog_config(
+    privileges: list[str],
+    for_: str | None = None,
+    to: list[str] | None = None,
+    extra: dict | None = None,
+    catalog: str = "cat",
+) -> ResourcesConfig:
+    policy = {
+        "name": "g",
+        "type": "grant",
+        "privileges": privileges,
+        "to": to or ["team"],
+        **({"for": for_} if for_ else {}),
+        **(extra or {}),
+    }
+    return ResourcesConfig.model_validate(
+        {"catalogs": {catalog: {"policies": [policy]}}}
+    )
+
+
+def _tagless_schema_config(
+    privileges: list[str], for_: str | None = None
+) -> ResourcesConfig:
+    policy = {
+        "name": "g",
+        "type": "grant",
+        "privileges": privileges,
+        "to": ["team"],
+        **({"for": for_} if for_ else {}),
+    }
+    return ResourcesConfig.model_validate(
+        {
+            "catalogs": {
+                "cat": {"schemas": [{"name": "s1", "policies": [policy]}]},
+            }
+        }
+    )
+
+
+_INVENTORY: list[tuple[SecurableType, str]] = [
+    (_T.CATALOG, "cat"),
+    (_T.CATALOG, "cat2"),
+    (_T.SCHEMA, "cat.s1"),
+    (_T.SCHEMA, "cat.s2"),
+    (_T.SCHEMA, "cat2.s9"),
+    (_T.TABLE, "cat.s1.t1"),
+    (_T.TABLE, "cat.s2.t2"),
+    (_T.TABLE, "cat2.s9.t9"),
+    (_T.VOLUME, "cat.s1.v1"),
+    (_T.VOLUME, "cat2.s9.v9"),
+    (_T.FUNCTION, "cat.s1.f1"),
+    (_T.COLUMN, "cat.s1.t1.c1"),
+]
+
+
+def test_privilege_compiler_grants_attached_catalog_only_when_tagless_policy_has_no_for_and_inventory_given():
+    config = _tagless_catalog_config(["manage"])
+
+    result = _compile(config, set(), securable_inventory=_INVENTORY)
+
+    assert result == {_priv(_T.CATALOG, "cat", PrivilegeType.MANAGE)}
+
+
+def test_privilege_compiler_grants_attached_catalog_only_when_tagless_for_equals_attachment_type():
+    config = _tagless_catalog_config(["manage"], for_="catalog")
+
+    result = _compile(config, set(), securable_inventory=_INVENTORY)
+
+    assert result == {_priv(_T.CATALOG, "cat", PrivilegeType.MANAGE)}
+
+
+def test_privilege_compiler_grants_attached_schema_only_when_tagless_for_equals_schema_attachment():
+    config = _tagless_schema_config(["manage"], for_="schema")
+
+    result = _compile(config, set(), securable_inventory=_INVENTORY)
+
+    assert result == {_priv(_T.SCHEMA, "cat.s1", PrivilegeType.MANAGE)}
+
+
+def test_privilege_compiler_grants_every_schema_under_catalog_when_tagless_for_schema():
+    config = _tagless_catalog_config(["manage"], for_="schema")
+
+    result = _compile(config, set(), securable_inventory=_INVENTORY)
+
+    assert result == {
+        _priv(_T.SCHEMA, "cat.s1", PrivilegeType.MANAGE),
+        _priv(_T.SCHEMA, "cat.s2", PrivilegeType.MANAGE),
+    }
+
+
+def test_privilege_compiler_does_not_grant_on_catalog_itself_when_tagless_for_schema():
+    config = _tagless_catalog_config(["manage"], for_="schema")
+
+    result = _compile(config, set(), securable_inventory=_INVENTORY)
+
+    assert not any(p.securable_type == _T.CATALOG for p in result)
+
+
+def test_privilege_compiler_grants_every_table_under_catalog_when_tagless_for_table():
+    config = _tagless_catalog_config(["select"], for_="table")
+
+    result = _compile(config, set(), securable_inventory=_INVENTORY)
+
+    assert result == {
+        _priv(_T.TABLE, "cat.s1.t1", PrivilegeType.SELECT),
+        _priv(_T.TABLE, "cat.s2.t2", PrivilegeType.SELECT),
+    }
+
+
+def test_privilege_compiler_grants_every_volume_under_catalog_when_tagless_for_volume():
+    config = _tagless_catalog_config(["read_volume"], for_="volume")
+
+    result = _compile(config, set(), securable_inventory=_INVENTORY)
+
+    assert result == {_priv(_T.VOLUME, "cat.s1.v1", PrivilegeType.READ_VOLUME)}
+
+
+def test_privilege_compiler_grants_only_tables_in_schema_when_schema_tagless_for_table():
+    config = _tagless_schema_config(["select"], for_="table")
+
+    result = _compile(config, set(), securable_inventory=_INVENTORY)
+
+    assert result == {_priv(_T.TABLE, "cat.s1.t1", PrivilegeType.SELECT)}
+
+
+def test_privilege_compiler_grants_only_volumes_in_schema_when_schema_tagless_for_volume():
+    config = _tagless_schema_config(["read_volume"], for_="volume")
+
+    result = _compile(config, set(), securable_inventory=_INVENTORY)
+
+    assert result == {_priv(_T.VOLUME, "cat.s1.v1", PrivilegeType.READ_VOLUME)}
+
+
+def test_privilege_compiler_grants_untagged_undeclared_schema_when_tagless_for_schema():
+    config = _tagless_catalog_config(["manage"], for_="schema")
+
+    result = _compile(config, set(), securable_inventory=[(_T.SCHEMA, "cat.brand_new")])
+
+    assert result == {_priv(_T.SCHEMA, "cat.brand_new", PrivilegeType.MANAGE)}
+
+
+def test_privilege_compiler_does_not_match_sibling_catalog_with_shared_name_prefix():
+    config = _tagless_catalog_config(["manage"], for_="schema")
+
+    result = _compile(
+        config,
+        set(),
+        securable_inventory=[(_T.SCHEMA, "cat2.s9"), (_T.SCHEMA, "cat.s1")],
+    )
+
+    assert result == {_priv(_T.SCHEMA, "cat.s1", PrivilegeType.MANAGE)}
+
+
+def test_privilege_compiler_ignores_columns_and_functions_when_tagless_for_table():
+    config = _tagless_catalog_config(["select"], for_="table")
+
+    result = _compile(
+        config,
+        set(),
+        securable_inventory=[
+            (_T.COLUMN, "cat.s1.t1.c1"),
+            (_T.FUNCTION, "cat.s1.f1"),
+        ],
+    )
+
+    assert result == set()
+
+
+def test_privilege_compiler_emits_nothing_when_tagless_descendant_for_and_inventory_empty():
+    config = _tagless_catalog_config(["manage"], for_="schema")
+
+    assert _compile(config, set(), securable_inventory=[]) == set()
+    assert _compile(config, set()) == set()
+
+
+def test_privilege_compiler_emits_nothing_when_tagless_descendant_for_and_no_matching_type_in_inventory():
+    config = _tagless_catalog_config(["manage"], for_="schema")
+
+    result = _compile(config, set(), securable_inventory=[(_T.TABLE, "cat.s1.t1")])
+
+    assert result == set()
+
+
+def test_privilege_compiler_emits_cross_product_of_principals_and_privileges_on_every_descendant():
+    config = _tagless_catalog_config(
+        ["manage", "apply_tag"], for_="schema", to=["team_a", "team_b"]
+    )
+
+    result = _compile(
+        config,
+        set(),
+        securable_inventory=[(_T.SCHEMA, "cat.s1"), (_T.SCHEMA, "cat.s2")],
+    )
+
+    assert result == {
+        _priv(_T.SCHEMA, name, privilege, principal)
+        for name in ("cat.s1", "cat.s2")
+        for privilege in (PrivilegeType.MANAGE, PrivilegeType.APPLY_TAG)
+        for principal in ("team_a", "team_b")
+    }
+
+
+def test_privilege_compiler_expands_read_abstraction_on_every_table_when_tagless_for_table():
+    config = _tagless_catalog_config(["read"], for_="table")
+
+    result = _compile(
+        config,
+        set(),
+        securable_inventory=[(_T.TABLE, "cat.s1.t1"), (_T.VOLUME, "cat.s1.v1")],
+    )
+
+    assert result == {_priv(_T.TABLE, "cat.s1.t1", PrivilegeType.SELECT)}
+
+
+def test_privilege_compiler_excludes_expired_tagless_descendant_policy():
+    config = _tagless_catalog_config(
+        ["manage"], for_="schema", extra={"expiry_date": "2020-01-01"}
+    )
+
+    result = _compile(
+        config,
+        set(),
+        run_date=date(2025, 1, 1),
+        securable_inventory=[(_T.SCHEMA, "cat.s1")],
+    )
+
+    assert result == set()
+
+
+def test_privilege_compiler_includes_unexpired_tagless_descendant_policy():
+    config = _tagless_catalog_config(
+        ["manage"], for_="schema", extra={"expiry_date": "2030-01-01"}
+    )
+
+    result = _compile(
+        config,
+        set(),
+        run_date=date(2025, 1, 1),
+        securable_inventory=[(_T.SCHEMA, "cat.s1")],
+    )
+
+    assert result == {_priv(_T.SCHEMA, "cat.s1", PrivilegeType.MANAGE)}
+
+
+def test_privilege_compiler_lands_use_schema_on_each_schema_when_tagless_for_schema():
+    config = _tagless_catalog_config(["use_schema", "manage"], for_="schema")
+
+    result = _compile(
+        config,
+        set(),
+        securable_inventory=[(_T.SCHEMA, "cat.s1"), (_T.SCHEMA, "cat.s2")],
+    )
+
+    assert result == {
+        _priv(_T.SCHEMA, "cat.s1", PrivilegeType.USE_SCHEMA),
+        _priv(_T.SCHEMA, "cat.s2", PrivilegeType.USE_SCHEMA),
+        _priv(_T.SCHEMA, "cat.s1", PrivilegeType.MANAGE),
+        _priv(_T.SCHEMA, "cat.s2", PrivilegeType.MANAGE),
+    }
+
+
+def test_privilege_compiler_does_not_widen_tagged_policy_with_inventory():
+    config = _tagless_catalog_config(
+        ["manage"], for_="schema", extra={"has_tags": {"env": "prod"}}
+    )
+    tags = {SecurableTag(_T.SCHEMA, "cat.s1", "env", "prod")}
+
+    with_inventory = _compile(config, tags, securable_inventory=_INVENTORY)
+    without_inventory = _compile(config, tags)
+
+    assert with_inventory == without_inventory
+    assert with_inventory == {_priv(_T.SCHEMA, "cat.s1", PrivilegeType.MANAGE)}
+
+
+def test_privilege_compiler_is_deterministic_for_tagless_descendant_policy():
+    config = _tagless_catalog_config(["manage"], for_="schema")
+
+    first = _compile(config, set(), securable_inventory=_INVENTORY)
+    second = _compile(config, set(), securable_inventory=list(reversed(_INVENTORY)))
+
+    assert first == second
+    assert len(first) == 2
+
+
+def test_privilege_compiler_pairs_policy_with_every_descendant_privilege_in_match_grant_policy_privileges():
+    config = _tagless_catalog_config(["manage"], for_="schema")
+
+    result = match_grant_policy_privileges(
+        config,
+        set(),
+        date(2025, 1, 1),
+        securable_inventory=_INVENTORY,
+    )
+
+    assert len(result) == 1
+    policy, privileges = result[0]
+    assert policy.name == "g"
+    assert privileges == {
+        _priv(_T.SCHEMA, "cat.s1", PrivilegeType.MANAGE),
+        _priv(_T.SCHEMA, "cat.s2", PrivilegeType.MANAGE),
+    }
+
+
+def test_privilege_compiler_pairs_only_attached_privileges_in_match_grant_policy_privileges_when_for_unset():
+    config = _tagless_catalog_config(["manage"])
+
+    result = match_grant_policy_privileges(
+        config, set(), date(2025, 1, 1), securable_inventory=_INVENTORY
+    )
+
+    assert len(result) == 1
+    assert result[0][1] == {_priv(_T.CATALOG, "cat", PrivilegeType.MANAGE)}
