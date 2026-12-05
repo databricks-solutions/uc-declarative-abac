@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="760" viewBox="0 0 1000 760" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-  <title id="title">UC Declarative ABAC architecture</title>
-  <desc id="desc">The uc-abac CLI and GitHub Actions run the engine. The engine loads and resolves the YAML configs, compiles the desired state, fetches the actual state from Unity Catalog, diffs the two with principal resolution, and executes the changes. The dump command writes the actual state, attributed to config files, to tables in a target schema, which the ABAC Policy Explorer reads.</desc>
+  <title id="title">Declarative ABAC architecture</title>
+  <desc id="desc">The abac CLI and GitHub Actions run the engine. The engine loads and resolves the YAML configs, compiles the desired state, fetches the actual state from Unity Catalog, diffs the two with principal resolution, and executes the changes. The dump command writes the actual state, attributed to config files, to tables in a target schema, which the ABAC Policy Explorer reads.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 Z" fill="#1b3139"/>
@@ -33,7 +33,7 @@
   <text class="code" x="110" y="106" text-anchor="middle">resources:</text>
 
   <rect class="ext" x="20" y="206" width="180" height="70" rx="8"/>
-  <text class="title" x="110" y="232" text-anchor="middle">uc-abac CLI</text>
+  <text class="title" x="110" y="232" text-anchor="middle">abac CLI</text>
   <text class="code" x="110" y="252" text-anchor="middle">cli/</text>
 
   <rect class="ext" x="20" y="300" width="180" height="70" rx="8"/>
@@ -48,8 +48,8 @@
 
   <!-- Engine boundary -->
   <rect x="230" y="40" width="560" height="530" rx="12" fill="#fff6f5" stroke="#ff3621" stroke-width="2"/>
-  <text class="group" x="250" y="64">uc_abac engine</text>
-  <text class="code" x="372" y="64">src/uc_abac (deployer/orchestrator.py)</text>
+  <text class="group" x="250" y="64">abac engine</text>
+  <text class="code" x="372" y="64">src/abac (deployer/orchestrator.py)</text>
 
   <!-- 1 config pipeline -->
   <rect class="box" x="250" y="80" width="520" height="70" rx="6"/>
@@ -146,7 +146,7 @@
   <path class="flow" d="M520 645 H494" marker-end="url(#arrow)"/>
   <text class="label" x="507" y="637" text-anchor="middle">read</text>
   <path class="link" d="M300 570 V606" marker-end="url(#arrow-muted)"/>
-  <text class="label" x="308" y="594">imports uc_abac.types (privilege maps)</text>
+  <text class="label" x="308" y="594">imports abac.types (privilege maps)</text>
 
   <!-- Legend -->
   <path class="flow" d="M20 728 H60" marker-end="url(#arrow)"/>
@@ -156,7 +156,7 @@
   <rect x="320" y="720" width="16" height="16" rx="3" class="ext"/>
   <text class="label" x="344" y="732">outside the engine</text>
   <rect x="470" y="720" width="16" height="16" rx="3" fill="#fff6f5" stroke="#ff3621" stroke-width="2"/>
-  <text class="label" x="494" y="732">the uc_abac package</text>
+  <text class="label" x="494" y="732">the abac package</text>
   <rect x="640" y="720" width="16" height="16" rx="3" fill="#f4f6f7" stroke="#1b3139" stroke-width="1.5"/>
   <text class="label" x="664" y="732">the abac_viewer package</text>
 </svg>

@@ -100,7 +100,7 @@ function SourceNote() {
   return (
     <>
       Answers reflect the <span className="font-medium">deployed state</span>{" "}
-      dumped by uc-abac dump into{" "}
+      dumped by abac dump into{" "}
       <span className="font-mono">{data.data.source}</span>, including grants
       made outside the config. Ownership and admin roles are not modelled.
     </>

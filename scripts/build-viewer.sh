@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the ABAC Policy Explorer app artifact into .build/ (bundle artifact step).
 #
-# The artifact holds the uc_abac and abac_viewer packages as source, plus a
+# The artifact holds the abac and abac_viewer packages as source, plus a
 # requirements.txt of their third-party dependencies pinned from uv.lock. Databricks
 # Apps replaces the source files on every deploy, but only reinstalls requirements
 # when requirements.txt changes, so shipping the code as source (rather than a wheel
@@ -34,7 +34,7 @@ UV_FROZEN=1 apx frontend build
 
 rm -rf .build
 mkdir -p .build
-rsync -a --exclude __pycache__ --exclude ui/ src/uc_abac src/abac_viewer .build/
+rsync -a --exclude __pycache__ --exclude ui/ src/abac src/abac_viewer .build/
 
 version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -1)"
 commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"

@@ -1,4 +1,4 @@
-# Contributing to UC Declarative ABAC
+# Contributing to the Declarative ABAC framework
 
 ## Before getting started
 

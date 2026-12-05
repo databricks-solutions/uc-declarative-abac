@@ -20,7 +20,7 @@ from abac_viewer.backend.router import access_graph, router
 from tests.unit.abac_viewer.dump_fixtures import load_dump_model
 
 FIXTURE = Path(__file__).parent / "fixtures" / "nested"
-# Dump rows carry config paths relative to the directory uc-abac dump ran in.
+# Dump rows carry config paths relative to the directory abac dump ran in.
 NESTED_CONFIG = "tests/unit/abac_viewer/fixtures/nested/configs.yaml"
 GITHUB_BLOB = "https://github.com/example/abac/blob/abc123"
 TABLE = "acme.sales.orders"

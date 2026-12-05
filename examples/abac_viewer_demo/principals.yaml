@@ -2,7 +2,7 @@
 #
 # Service principals are not a uc-declarative-abac config type, so this roster
 # lives outside configs/. The abac_demo_setup_principals job creates them, so
-# that uc-abac can then create the groups in configs/resources/groups with them
+# that abac can then create the groups in configs/resources/groups with them
 # as members.
 service_principals:
   abac_demo_sp_ana_emea_1:

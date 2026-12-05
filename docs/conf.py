@@ -1,4 +1,4 @@
-"""Sphinx configuration for the UC Declarative ABAC documentation site.
+"""Sphinx configuration for the Declarative ABAC documentation site.
 
 Pages are written in MyST Markdown and rendered with the Read the Docs theme. The project
 version is read from ``pyproject.toml`` so building the docs never needs to import the
@@ -12,7 +12,7 @@ from pathlib import Path
 _PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
 _GITHUB_URL = "https://github.com/databricks-solutions/uc-declarative-abac"
 
-project = "UC Declarative ABAC"
+project = "Declarative ABAC"
 author = "Liam Perritt"
 copyright = "Liam Perritt and contributors"
 release = tomllib.loads(_PYPROJECT.read_text())["project"]["version"]
@@ -40,7 +40,7 @@ copybutton_prompt_text = r"\$ "
 copybutton_prompt_is_regexp = True
 
 html_theme = "sphinx_rtd_theme"
-html_title = "UC Declarative ABAC"
+html_title = "Declarative ABAC"
 html_logo = "_static/logo.svg"
 html_favicon = "_static/favicon.svg"
 html_static_path = ["_static"]

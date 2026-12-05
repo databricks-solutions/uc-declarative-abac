@@ -1,7 +1,7 @@
 -- Out-of-band changes that make the deployed access diverge from configs/.
 --
--- deploy_demo.sh runs these after uc-abac deploy and before uc-abac dump, so the
--- ABAC Policy Explorer has divergence to show. The next uc-abac deploy reverts them
+-- deploy_demo.sh runs these after abac deploy and before abac dump, so the
+-- ABAC Policy Explorer has divergence to show. The next abac deploy reverts them
 -- (privilege management grants what the config declares and revokes the rest).
 
 -- Manual grant: AMER analysts can read HR salaries through a manual GRANT that no

@@ -1,4 +1,4 @@
-"""Read the uc-abac dump tables through a SQL warehouse.
+"""Read the abac dump tables through a SQL warehouse.
 
 ``WarehouseDumpReader`` is the production ``DumpReader``: it runs ``SELECT *`` against
 each dump table in the target schema with the Statement Execution API (as the

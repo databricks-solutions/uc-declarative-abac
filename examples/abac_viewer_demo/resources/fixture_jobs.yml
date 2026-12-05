@@ -2,7 +2,7 @@
 #
 # Run order (see README.md and deploy_demo.sh):
 #   1. abac_demo_setup_principals: creates the demo service principals
-#   2. uc-abac deploy of configs/: groups, tags, catalog, tables, policies, grants
+#   2. abac deploy of configs/: groups, tags, catalog, tables, policies, grants
 #   3. abac_demo_seed_data: inserts demo rows (the tables must exist first)
 
 resources:

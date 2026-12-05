@@ -1,10 +1,10 @@
-"""Test support: turn a YAML config tree into ``uc-abac dump`` table rows.
+"""Test support: turn a YAML config tree into ``abac dump`` table rows.
 
-The viewer reads the tables ``uc-abac dump`` writes. To exercise it end to end without
+The viewer reads the tables ``abac dump`` writes. To exercise it end to end without
 a workspace, this module simulates a deployment that matches the config exactly: it
 compiles the desired state with the engine's own compilers, resolves every principal
 name, and projects that state through the dumper's own row builders
-(``uc_abac.dumper.TABLE_SPECS``). The rows are therefore shaped exactly as a real dump
+(``abac.dumper.TABLE_SPECS``). The rows are therefore shaped exactly as a real dump
 would write them for a workspace that has the config fully applied.
 
 Principals are resolved as groups when the config declares them (or for the
@@ -22,25 +22,25 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from abac.dumper import TABLE_SPECS, Row, build_dump_context
+from abac.fetcher import ActualState
+from abac.logger import ChangeLogger
+from abac.resources.governed_tags import compile_desired_governed_tags
+from abac.resources.policies import compile_desired_policies
+from abac.resources.principals import Principal, compile_desired_groups
+from abac.resources.privileges import compile_desired_privileges
+from abac.resources.securables import (
+    compile_desired_attributes,
+    compile_desired_securables,
+)
+from abac.resources.tags import compile_desired_tags
+from abac.types import PrincipalType
+from abac.validator import load_config
 from abac_viewer.backend.engine.dump import (
     InMemoryDumpReader,
     load_factored_model_from_dump,
 )
 from abac_viewer.backend.engine.model import FactoredModel
-from uc_abac.dumper import TABLE_SPECS, Row, build_dump_context
-from uc_abac.fetcher import ActualState
-from uc_abac.logger import ChangeLogger
-from uc_abac.resources.governed_tags import compile_desired_governed_tags
-from uc_abac.resources.policies import compile_desired_policies
-from uc_abac.resources.principals import Principal, compile_desired_groups
-from uc_abac.resources.privileges import compile_desired_privileges
-from uc_abac.resources.securables import (
-    compile_desired_attributes,
-    compile_desired_securables,
-)
-from uc_abac.resources.tags import compile_desired_tags
-from uc_abac.types import PrincipalType
-from uc_abac.validator import load_config
 
 DumpRows = dict[str, list[Row]]
 
@@ -151,7 +151,7 @@ def dump_rows_from_state(
 
 
 def _relative_to_cwd(path: Path) -> Path:
-    """Dump rows carry config paths as given to ``uc-abac dump`` (typically relative
+    """Dump rows carry config paths as given to ``abac dump`` (typically relative
     to the repository root), so fixtures are compiled with a cwd-relative path."""
     try:
         return path.resolve().relative_to(Path.cwd())
@@ -164,7 +164,7 @@ def dump_rows_from_config(
     run_date: date = _RUN_DATE,
     service_principals: Iterable[str] = (),
 ) -> DumpRows:
-    """The rows ``uc-abac dump`` would write for a deployment matching ``config_dir``."""
+    """The rows ``abac dump`` would write for a deployment matching ``config_dir``."""
     relative_dir = _relative_to_cwd(config_dir)
     state, config = build_actual_state(relative_dir, run_date, service_principals)
     return dump_rows_from_state(state, config, run_date)
