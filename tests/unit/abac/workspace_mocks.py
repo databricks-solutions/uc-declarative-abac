@@ -54,7 +54,8 @@ def configure_iam(
 
     Returns the ``workspace_iam_v2`` mock so tests can set create/update/delete
     behaviours or inspect mutation calls. Each list proxy returns a fresh iterator per
-    call; ``list_direct_group_members_proxy`` serves members keyed by group id.
+    call; ``list_direct_group_members_proxy`` serves members for a ``groups/<id>``
+    ``parent`` (the SDK's resource-name format) and none for any other form.
     """
     iam = mock_workspace_client.workspace_iam_v2
     iam.list_users_proxy.side_effect = lambda **kwargs: iter(list(users or []))
@@ -62,9 +63,9 @@ def configure_iam(
     iam.list_service_principals_proxy.side_effect = lambda **kwargs: iter(
         list(service_principals or [])
     )
-    members = {str(k): v for k, v in (members_by_group_id or {}).items()}
-    iam.list_direct_group_members_proxy.side_effect = lambda group_id, **kwargs: iter(
-        members.get(str(group_id), [])
+    members = {f"groups/{k}": v for k, v in (members_by_group_id or {}).items()}
+    iam.list_direct_group_members_proxy.side_effect = lambda parent, **kwargs: iter(
+        members.get(parent, [])
     )
     return iam
 

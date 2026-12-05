@@ -508,12 +508,13 @@ class WorkspaceHelper:
         """List a single group's direct members via the V2 identity API and return them
         as canonical-identifier Principals.
 
-        ``list_direct_group_members_proxy`` takes the group's numeric id as an ``int``;
-        each member's numeric ``principal_id`` is mapped back to a canonical identifier
-        via the cache built during fetch_principals. Untranslatable members are
-        dropped."""
+        ``list_direct_group_members_proxy`` takes the group as a ``groups/<id>``
+        resource name (its ``parent``; since databricks-sdk 0.170.0 — a bare numeric
+        id is sent verbatim into the URL path and 404s). Each member's numeric
+        ``principal_id`` is mapped back to a canonical identifier via the cache built
+        during fetch_principals. Untranslatable members are dropped."""
         members = self._client.workspace_iam_v2.list_direct_group_members_proxy(
-            int(group_id)
+            f"groups/{group_id}"
         )
         return frozenset(
             p
