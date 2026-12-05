@@ -1,7 +1,7 @@
-"""Build a FactoredModel from the tables ``uc-abac dump`` writes.
+"""Build a FactoredModel from the tables ``abac dump`` writes.
 
-The viewer explains *deployed* state: it reads the snapshot tables ``uc-abac dump``
-writes into a target schema (see ``uc_abac.dumper.TABLE_SPECS`` for their columns)
+The viewer explains *deployed* state: it reads the snapshot tables ``abac dump``
+writes into a target schema (see ``abac.dumper.TABLE_SPECS`` for their columns)
 through a ``DumpReader``, and derives the same factored relations the verdict and chain
 engines consume.
 
@@ -391,7 +391,7 @@ def _fgac_ungoverned(
 
 def _unknown_privilege_row_warning(row: DumpRow) -> str | None:
     """Why an actual privilege row is skipped (an unknown privilege or securable type,
-    e.g. from a newer uc-abac), or None when it is usable."""
+    e.g. from a newer abac), or None when it is usable."""
     where = f"{row['securable_type']} {row['securable_name']} for {row['grantee']}"
     if not is_known_securable_type(row["securable_type"]):
         return f"skipped privilege on unknown securable type {where}"

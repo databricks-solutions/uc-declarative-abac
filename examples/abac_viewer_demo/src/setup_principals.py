@@ -4,7 +4,7 @@
 # MAGIC
 # MAGIC Creates every service principal listed in `principals.yaml` (the
 # MAGIC `principals_file` widget, deployed with this bundle) that does not exist yet.
-# MAGIC They stand in for demo users. `uc-abac deploy` then creates the account groups
+# MAGIC They stand in for demo users. `abac deploy` then creates the account groups
 # MAGIC in `configs/resources/groups` with these principals as members, so this job
 # MAGIC must run first.
 # MAGIC

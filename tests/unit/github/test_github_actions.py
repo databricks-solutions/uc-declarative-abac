@@ -214,7 +214,7 @@ _WARN_NONEXISTENT_ARG = "--warn-on-nonexistent-securables"
 
 
 def _action_run_step(action_path: Path) -> dict[str, Any]:
-    """Return the step of ``action_path`` that builds the args and runs uc-abac."""
+    """Return the step of ``action_path`` that builds the args and runs abac."""
     steps = _load_yaml(action_path)["runs"]["steps"]
     return next(step for step in steps if "args=(" in step.get("run", ""))
 

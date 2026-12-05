@@ -11,12 +11,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from abac_viewer.backend.engine.model import Provenance
-from uc_abac.types import (
+from abac.types import (
     AbstractedPrivilegeType,
     PrivilegeType,
     SecurableType,
 )
+from abac_viewer.backend.engine.model import Provenance
 
 _KNOWN_PRIVILEGES = frozenset(p.value for p in PrivilegeType) | frozenset(
     p.value for p in AbstractedPrivilegeType
@@ -93,12 +93,12 @@ def display_names(
 
 
 def is_known_privilege(privilege_key_value: str) -> bool:
-    """Whether a privilege (engine spelling) is one this uc_abac version knows: a UC
-    privilege or a grant-policy abstraction. A dump written by a newer uc-abac may
+    """Whether a privilege (engine spelling) is one this abac version knows: a UC
+    privilege or a grant-policy abstraction. A dump written by a newer abac may
     carry others, which the viewer skips with a warning rather than failing to load."""
     return privilege_key_value in _KNOWN_PRIVILEGES
 
 
 def is_known_securable_type(securable_type: str) -> bool:
-    """Whether a securable type (any case) is one this uc_abac version knows."""
+    """Whether a securable type (any case) is one this abac version knows."""
     return securable_type.upper() in _KNOWN_SECURABLE_TYPES

@@ -2,19 +2,19 @@
 
 # Dumping current state
 
-The `uc-abac dump` command reads the current Unity Catalog governance state behind a config and writes it as queryable tables into a target schema, so you can report on or audit what is deployed without running a deploy. The {ref}`policy-explorer` app visualises these tables.
+The `abac dump` command reads the current Unity Catalog governance state behind a config and writes it as queryable tables into a target schema, so you can report on or audit what is deployed without running a deploy. The {ref}`policy-explorer` app visualises these tables.
 
 ## Command
 
 ```bash
-uc-abac dump --config-dir ./configs --warehouse-id <warehouse-id> --target-schema main.uc_abac_state
+abac dump --config-dir ./configs --warehouse-id <warehouse-id> --target-schema main.uc_abac_state
 ```
 
 ## Flags
 
 - `--config-dir`: Path to the YAML config directory (required)
 - `--warehouse-id`: SQL warehouse ID (required)
-- `--target-schema <catalog>.<schema>`: Schema to write the tables into; created, with a comment describing it, when it does not exist (required). Also settable as `target_schema` in `uc_abac.yml` or `UC_ABAC_TARGET_SCHEMA`
+- `--target-schema <catalog>.<schema>`: Schema to write the tables into; created, with a comment describing it, when it does not exist (required). Also settable as `target_schema` in `abac.yml` or `ABAC_TARGET_SCHEMA`
 - `--profile`: Optional Databricks CLI profile name from `~/.databrickscfg`; omit to use unified auth via env vars
 - `--system-catalog`: Deprecated; use `--information-schema`. Catalog containing the `information_schema` views; defaults to `system`
 - `--information-schema`: Existing `<catalog>.<schema>` holding the views used to read state; defaults to `system.information_schema`; see {ref}`system-table-proxy-catalogs`
@@ -58,7 +58,7 @@ When a new version adds columns to an existing table, they are appended at the e
   - `information_schema.abac_policy_definitions`
 * - `pseudo_policies`
   - The config's active grant policies, in the same columns as `abac_policies` (read from the config, since grant policies are expanded into concrete privileges)
-  - uc-abac config
+  - abac config
 * - `governed_tags`
   - The account's governed tags and their allowed values
   - Tag Policies API

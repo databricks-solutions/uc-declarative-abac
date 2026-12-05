@@ -11,14 +11,15 @@ uv venv
 uv sync --extra dev
 ```
 
-The package installs two console scripts:
+The package installs three console scripts:
 
 | Command | Description |
 |---------|-------------|
-| `uc-abac` | Short alias (recommended) |
+| `abac` | Short alias (recommended) |
 | `uc-declarative-abac` | Full package name |
+| `uc-abac` | Legacy alias (see {ref}`deprecations`) |
 
-Both point to the same entry point and are used the same way. The old `python -m uc_abac` invocation still works but is deprecated (see {ref}`deprecations`).
+All three point to the same entry point and are used the same way. The old `python -m abac` invocation still works but is deprecated (see {ref}`deprecations`).
 
 ## Next steps
 

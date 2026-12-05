@@ -217,7 +217,7 @@ The following inputs are deprecated and slated for removal. Use {ref}`deprecatio
 ### Example workflow
 
 ```{code-block} yaml
-:caption: .github/workflows/deploy-uc-abac-governance.yml
+:caption: .github/workflows/deploy-abac-governance.yml
 
 name: Deploy UC ABAC governance
 on:
@@ -257,7 +257,7 @@ Swap `DATABRICKS_TOKEN` for `DATABRICKS_CLIENT_ID` + `DATABRICKS_CLIENT_SECRET` 
 
 ## Offline validation action
 
-The repo ships a lightweight companion action at `validate/action.yml` that runs `uc-abac validate` to parse, resolve, and validate the YAML without contacting Databricks (no warehouse ID, credentials, or secrets required). It is ideal as a feature-branch CI step before a pull request is raised. Reference it as `databricks-solutions/uc-declarative-abac/validate@<ref>`.
+The repo ships a lightweight companion action at `validate/action.yml` that runs `abac validate` to parse, resolve, and validate the YAML without contacting Databricks (no warehouse ID, credentials, or secrets required). It is ideal as a feature-branch CI step before a pull request is raised. Reference it as `databricks-solutions/uc-declarative-abac/validate@<ref>`.
 
 ### Validation inputs
 
@@ -282,7 +282,7 @@ The repo ships a lightweight companion action at `validate/action.yml` that runs
 ### Validation example workflow
 
 ```{code-block} yaml
-:caption: .github/workflows/validate-uc-abac-configs.yml
+:caption: .github/workflows/validate-abac-configs.yml
 
 name: Validate UC ABAC configs
 
@@ -305,7 +305,7 @@ jobs:
 
 ## Dump action
 
-A third companion action at `dump/action.yml` runs `uc-abac dump` to snapshot your deployed governance into tables for reporting and audits (see {ref}`dumping-state`). Reference it as `databricks-solutions/uc-declarative-abac/dump@<ref>`.
+A third companion action at `dump/action.yml` runs `abac dump` to snapshot your deployed governance into tables for reporting and audits (see {ref}`dumping-state`). Reference it as `databricks-solutions/uc-declarative-abac/dump@<ref>`.
 
 ### Dump inputs
 
@@ -366,7 +366,7 @@ A third companion action at `dump/action.yml` runs `uc-abac dump` to snapshot yo
 ### Dump example workflow
 
 ```{code-block} yaml
-:caption: .github/workflows/dump-uc-abac-state.yml
+:caption: .github/workflows/dump-abac-state.yml
 
 name: Dump UC ABAC state
 

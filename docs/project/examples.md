@@ -24,7 +24,7 @@ It exercises every GA feature of the engine and is a good starting point to copy
 
 ```bash
 cd examples/finance_demo
-uc-abac validate --config-dir configs
+abac validate --config-dir configs
 ```
 
 ### Deploy it

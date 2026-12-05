@@ -14,7 +14,7 @@ Parse, resolve, and validate YAML configs locally. Requires `--config-dir`; no w
 
 Usage:
 ```bash
-uc-abac validate --config-dir ./configs
+abac validate --config-dir ./configs
 ```
 
 (deploy-subcommand)=
@@ -25,7 +25,7 @@ Apply governance changes to Unity Catalog. Requires `--config-dir` and `--wareho
 
 Usage:
 ```bash
-uc-abac deploy --config-dir ./configs --warehouse-id <id> --dry-run
+abac deploy --config-dir ./configs --warehouse-id <id> --dry-run
 ```
 
 (dump-subcommand)=
@@ -36,7 +36,7 @@ Write the current Unity Catalog governance state behind a config to snapshot tab
 
 Usage:
 ```bash
-uc-abac dump --config-dir ./configs --warehouse-id <id> --target-schema main.uc_abac_state
+abac dump --config-dir ./configs --warehouse-id <id> --target-schema main.uc_abac_state
 ```
 
 ## Global flags
@@ -53,7 +53,7 @@ Precede the subcommand name.
 : Suppress non-error log output.
 
 `--settings-file <path>`
-: Path to a YAML settings file (default: `./uc_abac.yml` if present). See {ref}`settings`.
+: Path to a YAML settings file (default: `./abac.yml` if present). See {ref}`settings`.
 
 ## deploy flags
 
@@ -256,7 +256,7 @@ Databricks.
 
 ## Settings resolution
 
-Every flag can also be set in a `uc_abac.yml` settings file (field names use underscores, e.g. `warehouse_id`, `tag_management_scopes`) or via `UC_ABAC_*` environment variables (e.g. `UC_ABAC_WAREHOUSE_ID`, `UC_ABAC_TAG_MANAGEMENT_SCOPES`). Precedence is: defaults < settings file < environment variables < CLI flags. See {ref}`settings` for full details.
+Every flag can also be set in a `abac.yml` settings file (field names use underscores, e.g. `warehouse_id`, `tag_management_scopes`) or via `ABAC_*` environment variables (e.g. `ABAC_WAREHOUSE_ID`, `ABAC_TAG_MANAGEMENT_SCOPES`). Precedence is: defaults < settings file < environment variables < CLI flags. See {ref}`settings` for full details.
 
 ## Exit codes
 

@@ -46,7 +46,7 @@ resources:
 Deploy with:
 
 ```bash
-uc-abac deploy --config-dir ./configs --warehouse-id <id> \
+abac deploy --config-dir ./configs --warehouse-id <id> \
   --domain-creation-scopes '*' --domain-modification-scopes '*'
 ```
 

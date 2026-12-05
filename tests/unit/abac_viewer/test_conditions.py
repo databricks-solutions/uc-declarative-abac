@@ -1,6 +1,6 @@
-"""Tests for parsing the rendered tag conditions stored by uc-abac dump.
+"""Tests for parsing the rendered tag conditions stored by abac dump.
 
-The round-trip tests render with the real ``uc_abac`` renderer, so the parser is
+The round-trip tests render with the real ``abac`` renderer, so the parser is
 checked against the exact output the dump tables contain.
 """
 
@@ -10,6 +10,7 @@ from collections.abc import Mapping
 
 import pytest
 
+from abac.resources.policies import render_tag_when_condition
 from abac_viewer.backend.engine.conditions import (
     WILDCARD,
     ConditionParseError,
@@ -17,7 +18,6 @@ from abac_viewer.backend.engine.conditions import (
     parse_match_column,
     parse_tag_condition,
 )
-from uc_abac.resources.policies import render_tag_when_condition
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -268,7 +268,7 @@ def test_conditions_or_group_keyword_is_case_insensitive() -> None:
 
 
 # ---------------------------------------------------------------------------
-# TagCondition: round trip with the uc_abac renderer
+# TagCondition: round trip with the abac renderer
 # ---------------------------------------------------------------------------
 
 _ROUND_TRIP_PAIRS: list[tuple[dict[str, str] | None, dict[str, str] | None]] = [
