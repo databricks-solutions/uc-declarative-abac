@@ -1,4 +1,4 @@
-# Declarative ABAC Framework
+# Declarative ABAC
 
 [![Documentation](https://readthedocs.org/projects/uc-declarative-abac/badge/?version=latest)](https://uc-declarative-abac.readthedocs.io/en/latest/)
 [![CI](https://github.com/databricks-solutions/uc-declarative-abac/actions/workflows/ci.yml/badge.svg)](https://github.com/databricks-solutions/uc-declarative-abac/actions/workflows/ci.yml)

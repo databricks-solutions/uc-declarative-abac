@@ -1,4 +1,4 @@
-# Declarative ABAC Framework
+# Declarative ABAC
 
 **Declare governance in YAML. Version it. Deploy it.**
 
