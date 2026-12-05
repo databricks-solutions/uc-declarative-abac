@@ -18,9 +18,9 @@ from uc_abac.types import PrincipalType
 # The account identity path now runs on Workspace Identity V2. Principal ids are
 # numeric internal ids: the V2 list objects expose them as strings (``user_id`` /
 # ``group_id`` / ``service_principal_id``) while ``DirectGroupMember.principal_id``
-# is an ``int``. Tests therefore use numeric-string ids so the helper's ``int(...)``
-# casts at the membership-call boundary line up (a member's ``principal_id`` int
-# equals ``int`` of the owning principal's id string).
+# is an ``int``. Tests therefore use numeric-string ids so a member's ``principal_id``
+# int equals ``int`` of the owning principal's id string. Member lookups name the group
+# by its ``groups/<id>`` resource name, which the mock client keys on.
 
 
 def _make_user(user_name: str, user_id: str) -> SimpleNamespace:
@@ -72,13 +72,14 @@ def _make_workspace_client(
 
     Reads — ``list_groups_proxy`` yields groups WITHOUT members (V2 has no inline
     membership), and ``list_direct_group_members_proxy`` serves each group's members
-    keyed by group id. Writes — ``api_client.do`` handles the SCIM mutations: a
+    keyed by the group's ``groups/<id>`` resource name (the SDK's ``parent`` format;
+    any other form, such as a bare id, gets no members). Writes — ``api_client.do`` handles the SCIM mutations: a
     ``POST /Groups`` returns the new group's id; PATCH (rename / member add/remove) and
     DELETE return a benign dict and are inspected via ``call_args_list``.
     """
     client = MagicMock()
     groups = groups or []
-    members_by_id = {str(g.group_id): g.members for g in groups}
+    members_by_parent = {f"groups/{g.group_id}": g.members for g in groups}
 
     iam = client.workspace_iam_v2
     iam.list_users_proxy.side_effect = lambda **kwargs: iter(users or [])
@@ -93,8 +94,8 @@ def _make_workspace_client(
         )
         for g in groups
     )
-    iam.list_direct_group_members_proxy.side_effect = lambda group_id, **kwargs: iter(
-        members_by_id.get(str(group_id), [])
+    iam.list_direct_group_members_proxy.side_effect = lambda parent, **kwargs: iter(
+        members_by_parent.get(parent, [])
     )
 
     def _scim_write(method, path, **kwargs):
@@ -145,6 +146,22 @@ def test_workspace_helper_fetches_members_per_managed_group() -> None:
 
     # One member fetch for the single configured group (analysts is not fetched).
     assert client.workspace_iam_v2.list_direct_group_members_proxy.call_count == 1
+
+
+def test_workspace_helper_fetches_members_by_group_resource_name() -> None:
+    """Member lookups name the group by its ``groups/<id>`` resource name, the SDK's
+    ``parent`` format; the live API returns 404 for a bare numeric id."""
+    client = _make_workspace_client(groups=[_make_group("data_engineers", "10")])
+    helper = WorkspaceHelper(client, manage_groups=True)
+    helper.fetch_principals()
+
+    helper.fetch_actual_groups(
+        desired_names={"data_engineers"}, member_fetch_names={"data_engineers"}
+    )
+
+    call = client.workspace_iam_v2.list_direct_group_members_proxy.call_args
+    parent = call.kwargs.get("parent", call.args[0] if call.args else None)
+    assert parent == "groups/10"
 
 
 def test_workspace_helper_actual_group_includes_existing_members() -> None:

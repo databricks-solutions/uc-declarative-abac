@@ -508,7 +508,7 @@ def test_orchestrator_reads_domain_owners_after_principal_maps_are_built(
         return iter([iam_group("uc_abac_data_governors", group_id="10")])
 
     iam.list_groups_proxy.side_effect = _slow_groups
-    iam.list_direct_group_members_proxy.side_effect = lambda group_id, **k: iter([])
+    iam.list_direct_group_members_proxy.side_effect = lambda parent, **k: iter([])
 
     mock_workspace_client.domains.list_domains.return_value = [
         SdkDomain(
