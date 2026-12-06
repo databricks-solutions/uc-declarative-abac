@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "uc-declarative-abac"
-version = "0.16.1"
-description = "Declarative ABAC governance engine for Databricks Unity Catalog"
+version = "0.17.0"
+description = "Declarative ABAC framework for Databricks Unity Catalog"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.0",
@@ -19,11 +19,12 @@ Source = "https://github.com/databricks-solutions/uc-declarative-abac"
 Issues = "https://github.com/databricks-solutions/uc-declarative-abac/issues"
 
 [project.scripts]
-uc-abac = "uc_abac.cli:main"
-uc-declarative-abac = "uc_abac.cli:main"
+abac = "abac.cli:main"
+uc-abac = "abac.cli:main"
+uc-declarative-abac = "abac.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/uc_abac", "src/abac_viewer"]
+packages = ["src/abac", "src/abac_viewer"]
 # The built UI is gitignored but must ship in the wheel.
 artifacts = ["src/abac_viewer/__dist__"]
 exclude = ["src/abac_viewer/ui"]
@@ -59,7 +60,7 @@ dev = ["uc-declarative-abac[dev,viewer]"]
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
 pythonpath = ["src"]
-addopts = "--cov=uc_abac --cov=abac_viewer --cov-report=term-missing"
+addopts = "--cov=abac --cov=abac_viewer --cov-report=term-missing"
 
 [tool.ruff]
 target-version = "py311"

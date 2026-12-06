@@ -1,4 +1,4 @@
-# UC Declarative ABAC
+# Declarative ABAC
 
 [![Documentation](https://readthedocs.org/projects/uc-declarative-abac/badge/?version=latest)](https://uc-declarative-abac.readthedocs.io/en/latest/)
 [![CI](https://github.com/databricks-solutions/uc-declarative-abac/actions/workflows/ci.yml/badge.svg)](https://github.com/databricks-solutions/uc-declarative-abac/actions/workflows/ci.yml)
@@ -7,10 +7,10 @@
 
 **Declare governance in YAML. Version it. Deploy it.**
 
-UC Declarative ABAC lets you define your Databricks Unity Catalog Attribute-Based Access Control
-(ABAC) governance model in declarative YAML files. The engine reads your configs, queries Unity
-Catalog for the current state, computes the difference, and applies only the changes needed.
-Run it from the `uc-abac` CLI or as a GitHub Action from the repository that holds your YAML.
+The Declarative ABAC framework lets you define your Databricks Unity Catalog Attribute-Based Access
+Control (ABAC) governance model in declarative YAML files. The engine reads your configs, queries
+Unity Catalog for the current state, computes the difference, and applies only the changes needed.
+Run it from the `abac` CLI or as a GitHub Action from the repository that holds your YAML.
 
 **Documentation: [uc-declarative-abac.readthedocs.io](https://uc-declarative-abac.readthedocs.io/)**
 
@@ -33,12 +33,12 @@ may change.
 uv venv && uv sync --extra dev
 
 # Validate configs offline (no workspace or credentials needed)
-uc-abac validate --config-dir examples/finance_demo/configs
+abac validate --config-dir examples/finance_demo/configs
 
 # Preview the changes, then apply them
-uc-abac deploy --config-dir examples/finance_demo/configs --warehouse-id <warehouse-id> \
+abac deploy --config-dir examples/finance_demo/configs --warehouse-id <warehouse-id> \
   --tag-management-scopes '*' --privilege-management-scopes '*' --dry-run
-uc-abac deploy --config-dir examples/finance_demo/configs --warehouse-id <warehouse-id> \
+abac deploy --config-dir examples/finance_demo/configs --warehouse-id <warehouse-id> \
   --tag-management-scopes '*' --privilege-management-scopes '*'
 ```
 
@@ -46,9 +46,9 @@ See the [quick start](https://uc-declarative-abac.readthedocs.io/en/latest/getti
 for authentication options, and [GitHub Actions](https://uc-declarative-abac.readthedocs.io/en/latest/deploying/github-actions.html)
 to deploy from CI.
 
-## Where did everything go?
+## Reference documentation
 
-This README used to hold the full reference. It now lives on the documentation site:
+All reference documentation now lives on the documentation site:
 
 | Topic | Page |
 |---|---|
@@ -73,5 +73,5 @@ This README used to hold the full reference. It now lives on the documentation s
 
 ---
 
-UC Declarative ABAC is not an official Databricks product. Databricks and Unity Catalog are
-trademarks of Databricks, Inc.
+The Declarative ABAC framework is not an official Databricks product. Databricks and Unity Catalog
+are trademarks of Databricks, Inc.

@@ -123,11 +123,11 @@ A scope entry that matches no configured resource logs a warning (indicating a l
 
 ```bash
 # Manage privileges on schemas and below of main, but leave catalog-level grants alone
-uc-abac deploy --config-dir ./configs --warehouse-id <id> \
+abac deploy --config-dir ./configs --warehouse-id <id> \
   --privilege-management-scopes 'main.*'
 
 # Manage tags across two catalogs; create only the salesforce_* schemas of main
-uc-abac deploy --config-dir ./configs --warehouse-id <id> \
+abac deploy --config-dir ./configs --warehouse-id <id> \
   --tag-management-scopes 'main,other' \
   --securable-creation-scopes 'main.salesforce*'
 ```

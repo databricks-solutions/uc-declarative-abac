@@ -1,4 +1,4 @@
-name: Deploy UC Declarative ABAC
+name: Deploy Declarative ABAC
 description: Deploy Unity Catalog Attribute-Based Access Control configuration.
 author: Liam Perritt
 branding:
@@ -388,8 +388,8 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: |
         project="${ACTION_PATH}/.."
-        venv="${RUNNER_TEMP}/uc-abac-venv"
-        reqs="${RUNNER_TEMP}/uc-abac-requirements.txt"
+        venv="${RUNNER_TEMP}/abac-venv"
+        reqs="${RUNNER_TEMP}/abac-requirements.txt"
         uv export --frozen --no-dev --group build --no-emit-project --format requirements.txt \
           --output-file "${reqs}" --project "${project}"
         uv venv --clear --python 3.13 "${venv}"
@@ -397,7 +397,7 @@ runs:
         uv pip install --python "${venv}/bin/python" --no-deps --no-build-isolation "${project}"
         echo "${venv}/bin" >> "${GITHUB_PATH}"
 
-    - name: Run uc-abac
+    - name: Run abac
       shell: bash
       env:
         CONFIG_DIR: ${{ inputs.config-dir }}
@@ -596,4 +596,4 @@ runs:
           args+=(--force)
         fi
         args+=(--max-parallel-changes "${MAX_PARALLEL_CHANGES}")
-        uc-abac "${args[@]}"
+        abac "${args[@]}"

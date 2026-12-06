@@ -28,11 +28,11 @@ Every account object uses the `abac_demo_` prefix.
 The script runs, in order:
 
 1. deploys this bundle and runs `abac_demo_setup_principals`, which creates the service principals
-2. runs `uc-abac deploy` on `configs/` (a dry run first), creating the groups with their members,
+2. runs `abac deploy` on `configs/` (a dry run first), creating the groups with their members,
    the catalog and tables, tags, policies, and grants
 3. runs `abac_demo_seed_data`, which fills the tables
 4. applies `drift.sql` (see below)
-5. runs `uc-abac dump` into the target schema
+5. runs `abac dump` into the target schema
 6. deploys the ABAC Policy Explorer app, grants its service principal read access to the dump
    tables, and starts it
 
@@ -52,7 +52,7 @@ explorer has divergence to show:
   `grant_gold_analysts` declares it. The explorer reports the missing privilege as drift and shows
   analysts as unable to read orders.
 
-To explore the declared state alone, run `uc-abac deploy` and `uc-abac dump` again without
+To explore the declared state alone, run `abac deploy` and `abac dump` again without
 `drift.sql`, then refresh the app.
 
 ## Personas

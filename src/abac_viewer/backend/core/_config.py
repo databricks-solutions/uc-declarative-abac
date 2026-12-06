@@ -28,7 +28,7 @@ class AppConfig(BaseSettings):
         env_nested_delimiter="__",
     )
     app_name: str = Field(default=app_name)
-    # Where the uc-abac dump tables live, and the warehouse to read them through.
+    # Where the abac dump tables live, and the warehouse to read them through.
     target_schema: str = ""
     warehouse_id: str = ""
     # The config repository on GitHub, for source deep links (empty slug: no links).

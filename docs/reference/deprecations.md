@@ -2,7 +2,7 @@
 
 # Deprecations
 
-Deprecated items still work but log a deprecation warning unless noted otherwise. Each deprecated flag's settings-file key (the flag name in snake_case, for example `enable_tag_management`) and `UC_ABAC_*` environment variable are deprecated along with it; see {ref}`settings`.
+Deprecated items still work but log a deprecation warning unless noted otherwise. Each deprecated flag's settings-file key (the flag name in snake_case, for example `enable_tag_management`) and `ABAC_*` environment variable are deprecated along with it; see {ref}`settings`.
 
 ```{list-table}
 :header-rows: 1
@@ -11,11 +11,20 @@ Deprecated items still work but log a deprecation warning unless noted otherwise
 * - Deprecated
   - Replacement
   - Notes
-* - `python -m uc_abac`
-  - Use console script `uc-abac` or `uc-declarative-abac`
+* - Console script `uc-abac`
+  - Use `abac`
+  - Still works, with no warning.
+* - `UC_ABAC_*` environment variables
+  - Use `ABAC_*` (for example, `ABAC_WAREHOUSE_ID`)
+  - Still work, with no warning. Setting both `ABAC_*` and `UC_ABAC_*` variables in the same run is an error.
+* - Settings file `uc_abac.yml`
+  - Use `abac.yml`
+  - Still discovered, with no warning. Having both `abac.yml` and `uc_abac.yml` in the working directory is an error unless you pass `--settings-file`.
+* - `python -m abac`
+  - Use console script `abac` or `uc-declarative-abac`
   - The module invocation still works but is not recommended. Use the console scripts instead.
-* - Legacy flat invocation: `uc-abac --config-dir ... --warehouse-id ... [--dry-run]`
-  - Use `uc-abac deploy --config-dir ... --warehouse-id ... [--dry-run]`
+* - Legacy flat invocation: `abac --config-dir ... --warehouse-id ... [--dry-run]`
+  - Use `abac deploy --config-dir ... --warehouse-id ... [--dry-run]`
   - The old form (without `deploy`) still works but logs a deprecation warning. Use the modern `deploy` subcommand syntax.
 * - `--use-workspace-scim`
   - Omit; use account path (default)

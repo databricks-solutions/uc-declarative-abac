@@ -1,6 +1,6 @@
 """ABAC Policy Explorer evaluation engine.
 
-Loads the tables ``uc-abac dump`` writes into a target schema and derives factored
+Loads the tables ``abac dump`` writes into a target schema and derives factored
 membership, tag, policy, and securable relations from which verdicts and why-chains are
 computed on the fly. Never materializes principal × securable.
 """

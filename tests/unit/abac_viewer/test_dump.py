@@ -1,4 +1,4 @@
-"""Dump-loader tests: the viewer model derived from the tables ``uc-abac dump`` writes.
+"""Dump-loader tests: the viewer model derived from the tables ``abac dump`` writes.
 
 Parity with the YAML loader is covered by the engine tests; these tests cover what is
 specific to reading dump rows: the reader contract, revisions, service principals,

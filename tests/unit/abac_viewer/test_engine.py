@@ -1,7 +1,7 @@
 """Engine tests over the synthetic nested fixture.
 
 Each model is loaded from a simulated dump of a fixture config (see
-``dump_fixtures``): the tables ``uc-abac dump`` would write for a workspace where
+``dump_fixtures``): the tables ``abac dump`` would write for a workspace where
 the config is fully deployed.
 """
 
@@ -134,18 +134,18 @@ def test_ingest_grant_matches_carry_policy_attribution(model):
 
 
 def test_ingest_matches_tool_compiler_exactly(model):
-    """Viewer grant matching == uc_abac.compile_desired_privileges."""
-    from uc_abac.configs import (
+    """Viewer grant matching == abac.compile_desired_privileges."""
+    from abac.configs import (
         ResourcesConfig,
         consolidate_resources,
         discover_yaml_files,
         load_raw_configs,
         resolve_refs,
     )
-    from uc_abac.logger import ChangeLogger
-    from uc_abac.resources.governed_tags import GovernedTag
-    from uc_abac.resources.privileges import compile_desired_privileges
-    from uc_abac.resources.tags import compile_desired_tags
+    from abac.logger import ChangeLogger
+    from abac.resources.governed_tags import GovernedTag
+    from abac.resources.privileges import compile_desired_privileges
+    from abac.resources.tags import compile_desired_tags
 
     paths = discover_yaml_files(FIXTURE)
     raw_defs, raw_resources = load_raw_configs(paths)

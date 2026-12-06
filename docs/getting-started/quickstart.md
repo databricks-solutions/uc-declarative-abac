@@ -7,7 +7,7 @@
 No warehouse or credentials required:
 
 ```bash
-uc-abac validate --config-dir examples/finance_demo/configs
+abac validate --config-dir examples/finance_demo/configs
 ```
 
 ## Deploy with env-based authentication
@@ -17,7 +17,7 @@ Set your Databricks credentials and warehouse ID, then do a dry run to preview c
 ```bash
 export DATABRICKS_HOST=https://<workspace>.cloud.databricks.com
 export DATABRICKS_TOKEN=<personal-access-token>
-uc-abac deploy --config-dir examples/finance_demo/configs \
+abac deploy --config-dir examples/finance_demo/configs \
   --warehouse-id <warehouse-id> \
   --tag-management-scopes '*' \
   --privilege-management-scopes '*' \
@@ -27,7 +27,7 @@ uc-abac deploy --config-dir examples/finance_demo/configs \
 If the plan looks correct, apply it:
 
 ```bash
-uc-abac deploy --config-dir examples/finance_demo/configs \
+abac deploy --config-dir examples/finance_demo/configs \
   --warehouse-id <warehouse-id> \
   --tag-management-scopes '*' \
   --privilege-management-scopes '*'
@@ -38,7 +38,7 @@ uc-abac deploy --config-dir examples/finance_demo/configs \
 If you have a Databricks CLI profile configured in `~/.databrickscfg`, you can use it instead of setting env vars:
 
 ```bash
-uc-abac deploy --config-dir examples/finance_demo/configs \
+abac deploy --config-dir examples/finance_demo/configs \
   --warehouse-id <warehouse-id> \
   --profile <profile-name> \
   --tag-management-scopes '*' \

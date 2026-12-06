@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
   <title id="title">ABAC Policy Explorer architecture</title>
-  <desc id="desc">uc-abac deploy applies the YAML configs to Unity Catalog and uc-abac dump writes the deployed state to dump tables. The ABAC Policy Explorer app reads those tables through a SQL warehouse, rebuilds and caches a model, and serves verdicts and graphs to a React UI over a REST API. The UI links back to the config files on GitHub.</desc>
+  <desc id="desc">abac deploy applies the YAML configs to Unity Catalog and abac dump writes the deployed state to dump tables. The ABAC Policy Explorer app reads those tables through a SQL warehouse, rebuilds and caches a model, and serves verdicts and graphs to a React UI over a REST API. The UI links back to the config files on GitHub.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 Z" fill="#1b3139"/>
@@ -25,14 +25,14 @@
   <rect width="1000" height="700" fill="#ffffff"/>
 
   <!-- Governance pipeline: outside the app -->
-  <text class="group" x="20" y="26">Governance pipeline (uc-abac)</text>
+  <text class="group" x="20" y="26">Governance pipeline (abac)</text>
 
   <rect class="ext" x="20" y="44" width="150" height="70" rx="8"/>
   <text class="title" x="95" y="74" text-anchor="middle">YAML configs</text>
   <text class="sub" x="95" y="94" text-anchor="middle">Git repository</text>
 
   <rect class="ext" x="215" y="44" width="150" height="70" rx="8"/>
-  <text class="title" x="290" y="74" text-anchor="middle">uc-abac deploy</text>
+  <text class="title" x="290" y="74" text-anchor="middle">abac deploy</text>
   <text class="sub" x="290" y="94" text-anchor="middle">applies the configs</text>
 
   <rect class="ext" x="410" y="44" width="190" height="70" rx="8"/>
@@ -40,7 +40,7 @@
   <text class="sub" x="505" y="94" text-anchor="middle">tags, grants, policies, groups</text>
 
   <rect class="ext" x="645" y="44" width="140" height="70" rx="8"/>
-  <text class="title" x="715" y="74" text-anchor="middle">uc-abac dump</text>
+  <text class="title" x="715" y="74" text-anchor="middle">abac dump</text>
   <text class="sub" x="715" y="94" text-anchor="middle">reads deployed state</text>
 
   <rect class="ext" x="830" y="44" width="150" height="70" rx="8"/>

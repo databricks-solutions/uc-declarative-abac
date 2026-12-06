@@ -2,7 +2,7 @@
 
 # Contributing
 
-Thank you for considering contributing to UC Declarative ABAC. Contributions are managed through GitHub, and we want the experience to be friendly and low-friction.
+Thank you for considering contributing to the Declarative ABAC framework. Contributions are managed through GitHub, and we want the experience to be friendly and low-friction.
 
 ## How to contribute
 

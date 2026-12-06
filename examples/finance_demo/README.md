@@ -1,8 +1,8 @@
-# Finance Demo: a worked `uc-abac` example
+# Finance Demo: a worked `abac` example
 
 A complete, deployable-from-scratch governance project for a fictional financial-services
 organisation. It models one logical catalog deployed to two environments and exercises
-every GA feature of the [UC Declarative ABAC](https://uc-declarative-abac.readthedocs.io/en/latest/) engine while reading like a
+every GA feature of the [Declarative ABAC](https://uc-declarative-abac.readthedocs.io/en/latest/) engine while reading like a
 real Unity Catalog setup. Every catalog, group, and governed tag is prefixed `uc_abac_`.
 
 > **Deploy-from-scratch, no pre-existing principals.** The engine can create **groups** (it
@@ -106,7 +106,7 @@ hierarchy declared under `resources/domains/`:
 Each domain sets a `subtitle` and an `icon`; the description falls back to the referenced
 governed tag, keeping it single-sourced. Domains are gated by three independent scopes
 (`domain_creation_scopes`, `domain_modification_scopes`, `domain_deletion_scopes` in
-`uc_abac.yml`) that mirror the group create/modify/delete gates.
+`abac.yml`) that mirror the group create/modify/delete gates.
 
 ## Group hierarchy
 
@@ -147,7 +147,7 @@ functions, region row-level security, large-transaction oversight) · **grant** 
 
 ### Prerequisites
 
-The identity `uc-abac` authenticates as (typically a service principal) needs, per the
+The identity `abac` authenticates as (typically a service principal) needs, per the
 [authentication docs](https://uc-declarative-abac.readthedocs.io/en/latest/deploying/authentication.html): **workspace admin**, **metastore admin**,
 governed-tag **creator/manager**, and (because this project creates groups) the group
 scopes run against the **account SCIM proxy** (so don't combine them with workspace SCIM).
@@ -156,21 +156,21 @@ scopes run against the **account SCIM proxy** (so don't combine them with worksp
 
 ```bash
 # 1. Validate offline: no warehouse or credentials needed.
-uc-abac validate --config-dir configs
+abac validate --config-dir configs
 
 # 2. Authenticate (env-based shown; a --profile also works).
 export DATABRICKS_HOST=https://<workspace>.cloud.databricks.com
 export DATABRICKS_TOKEN=<token>
 
-# 3. Preview the plan. Run from this directory so uc_abac.yml is picked up;
-#    supply the warehouse id (or set it in uc_abac.yml / UC_ABAC_WAREHOUSE_ID).
-uc-abac deploy --warehouse-id <warehouse-id> --dry-run
+# 3. Preview the plan. Run from this directory so abac.yml is picked up;
+#    supply the warehouse id (or set it in abac.yml / ABAC_WAREHOUSE_ID).
+abac deploy --warehouse-id <warehouse-id> --dry-run
 
 # 4. Apply.
-uc-abac deploy --warehouse-id <warehouse-id>
+abac deploy --warehouse-id <warehouse-id>
 ```
 
-`uc_abac.yml` in this directory sets the scopes: additive tag/privilege/attribute management
+`abac.yml` in this directory sets the scopes: additive tag/privilege/attribute management
 and object + group creation are on; destructive gates (policy / governed-tag / group
 deletion) are commented out. Enable them deliberately, and add `--force` in CI.
 
@@ -184,6 +184,6 @@ and the `DATABRICKS_WAREHOUSE_ID` variable.
 ## Use it as a starting point
 
 Copy `finance_demo/` into a new repo, delete what you don't need, rename the
-`uc_abac_finance` catalog and the `uc_abac_` prefixes to your own, point `uc_abac.yml` at your
-warehouse, and iterate with `uc-abac validate`. Optional locations (managed catalog/schema,
+`uc_abac_finance` catalog and the `uc_abac_` prefixes to your own, point `abac.yml` at your
+warehouse, and iterate with `abac validate`. Optional locations (managed catalog/schema,
 external tables/volumes) are shown commented; enable them once you have a storage location.

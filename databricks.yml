@@ -1,6 +1,6 @@
 # Databricks Asset Bundle for the ABAC Policy Explorer app (src/abac_viewer).
 #
-# The app reads the tables `uc-abac dump` writes into `target_schema`, through
+# The app reads the tables `abac dump` writes into `target_schema`, through
 # `warehouse_id`, as its service principal. Grant that principal USE CATALOG,
 # USE SCHEMA, and SELECT on the target schema after the first deploy (see the
 # ABAC Policy Explorer page in docs/).
@@ -20,7 +20,7 @@ sync:
 
 variables:
   target_schema:
-    description: "<catalog>.<schema> holding the uc-abac dump tables."
+    description: "<catalog>.<schema> holding the abac dump tables."
   warehouse_id:
     description: SQL warehouse the app queries the dump tables through.
   app_name:
@@ -33,7 +33,7 @@ variables:
     description: Git ref the source links pin to.
     default: main
   config_path_prefix:
-    description: Path from the repository root to the directory uc-abac dump ran in (. for the root).
+    description: Path from the repository root to the directory abac dump ran in (. for the root).
     default: .
 
 artifacts:

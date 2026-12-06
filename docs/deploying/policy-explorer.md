@@ -4,7 +4,7 @@
 
 ABAC Policy Explorer is a read-only Databricks App that shows who can see what under your deployed ABAC governance: which principals can read a table, which grants make that possible, and which column masks and row filters apply to them. Every step of an explanation links back to the config file that declares it.
 
-It reads the tables written by {ref}`uc-abac dump <dumping-state>`, so it explains the state that is actually deployed in Unity Catalog, including grants made outside the config.
+It reads the tables written by {ref}`abac dump <dumping-state>`, so it explains the state that is actually deployed in Unity Catalog, including grants made outside the config.
 
 ## What it shows
 
@@ -23,23 +23,23 @@ Ownership and admin roles are not modelled. A mask or filter condition the explo
 
 ## How it works
 
-The app loads every dump table from the target schema when it starts, through a SQL warehouse, as the app's service principal. Run `uc-abac dump` after each deployment to keep the tables current, then refresh the app (`POST /api/refresh`, or restart it) to reload them.
+The app loads every dump table from the target schema when it starts, through a SQL warehouse, as the app's service principal. Run `abac dump` after each deployment to keep the tables current, then refresh the app (`POST /api/refresh`, or restart it) to reload them.
 
 ```{figure} ../_static/policy-explorer-architecture.svg
-:alt: Architecture of ABAC Policy Explorer. uc-abac deploy applies the YAML configs to Unity Catalog and uc-abac dump writes the deployed state to dump tables. The app reads the tables through a SQL warehouse, rebuilds and caches a model, and serves verdicts and graphs to a React UI over a REST API. The UI links back to the config files on GitHub.
+:alt: Architecture of ABAC Policy Explorer. abac deploy applies the YAML configs to Unity Catalog and abac dump writes the deployed state to dump tables. The app reads the tables through a SQL warehouse, rebuilds and caches a model, and serves verdicts and graphs to a React UI over a REST API. The UI links back to the config files on GitHub.
 :width: 100%
 
 ABAC Policy Explorer components and data flows.
 ```
 
-1. `uc-abac deploy` applies the YAML configs to Unity Catalog: tags, grants, ABAC policies, and groups.
-2. `uc-abac dump` reads the deployed state back from Unity Catalog and writes it to tables in the target schema.
+1. `abac deploy` applies the YAML configs to Unity Catalog: tags, grants, ABAC policies, and groups.
+2. `abac dump` reads the deployed state back from Unity Catalog and writes it to tables in the target schema.
 3. The app's dump reader runs a `SELECT` on each dump table through the SQL warehouse, as the app's service principal.
 4. The model loader parses the rows (policies, tag conditions, group memberships), and matching reconciles each grant policy with the privileges Unity Catalog holds: each privilege is attributed to the policy that produces it, a manual grant, or drift. The model store caches the result as one model shared by every user.
 5. The UI asks the REST API (`/api/*`) for verdicts and graphs, which are computed from the cached model on demand.
 6. With `repo_slug` set, nodes and edges link to the config file on GitHub that declares them.
 
-The backend lives in `src/abac_viewer/backend` (the engine in `engine/`, the API in `router.py`) and the UI in `src/abac_viewer/ui`. The explorer expands grant policies the way `uc-abac deploy` does, using the engine's privilege maps (`uc_abac.types`); its tests check this by simulating dumps with the engine's compilers. For how the explorer fits with the rest of the engine, see the [architecture overview](../getting-started/overview.md#architecture).
+The backend lives in `src/abac_viewer/backend` (the engine in `engine/`, the API in `router.py`) and the UI in `src/abac_viewer/ui`. The explorer expands grant policies the way `abac deploy` does, using the engine's privilege maps (`abac.types`); its tests check this by simulating dumps with the engine's compilers. For how the explorer fits with the rest of the engine, see the [architecture overview](../getting-started/overview.md#architecture).
 
 ## Deploy it
 
@@ -48,7 +48,7 @@ The app is packaged as a Databricks Asset Bundle (`databricks.yml` in the reposi
 1. Dump the state behind your config into a target schema:
 
    ```bash
-   uc-abac dump --config-dir ./configs --warehouse-id <warehouse-id> --target-schema main.uc_abac_state
+   abac dump --config-dir ./configs --warehouse-id <warehouse-id> --target-schema main.uc_abac_state
    ```
 
 2. Deploy the app from the repository root:
@@ -97,7 +97,7 @@ The build writes the app's command and settings (from the bundle variables) into
 * - `repo_ref`
   - Git ref the links point to; defaults to `main`
 * - `config_path_prefix`
-  - Path from the repository root to the directory `uc-abac dump` ran in, since dumped config file paths are relative to that directory; defaults to `.` (the repository root)
+  - Path from the repository root to the directory `abac dump` ran in, since dumped config file paths are relative to that directory; defaults to `.` (the repository root)
 ```
 
 ## Example

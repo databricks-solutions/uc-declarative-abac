@@ -24,6 +24,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from abac.types import (
+    ABSTRACT_PRIVILEGE_MAP,
+    SECURABLE_TYPE_PRIVILEGE_MAP,
+    AbstractedPrivilegeType,
+    PrivilegeType,
+    SecurableType,
+)
 from abac_viewer.backend.engine.conditions import TagCondition
 from abac_viewer.backend.engine.dump_policies import ParsedFgacPolicy, ParsedGrantPolicy
 from abac_viewer.backend.engine.model import (
@@ -32,13 +39,6 @@ from abac_viewer.backend.engine.model import (
     GrantDrift,
     GrantMatch,
     Securable,
-)
-from uc_abac.types import (
-    ABSTRACT_PRIVILEGE_MAP,
-    SECURABLE_TYPE_PRIVILEGE_MAP,
-    AbstractedPrivilegeType,
-    PrivilegeType,
-    SecurableType,
 )
 
 DIRECT_GRANT_NAME = "manual grant"

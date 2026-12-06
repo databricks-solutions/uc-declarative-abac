@@ -1,6 +1,6 @@
 """App-lifecycle wiring for the factored model.
 
-The model is loaded from the uc-abac dump tables (``WarehouseDumpReader``) as the app's
+The model is loaded from the abac dump tables (``WarehouseDumpReader``) as the app's
 service principal and held in a ``ModelStore``. The first load runs in a background
 thread at startup so the app answers immediately; until it finishes (or if it fails)
 model-backed endpoints return 503 with the reason. ``refresh`` reloads on demand and
@@ -9,7 +9,7 @@ swaps the new model in atomically; a failed refresh keeps serving the previous m
 Settings come from ``AppConfig`` (env prefix ``ABAC_VIEWER_``): ``TARGET_SCHEMA`` and
 ``WAREHOUSE_ID`` locate the dump; ``REPO_SLUG`` / ``REPO_REF`` / ``CONFIG_PATH_PREFIX``
 describe where the config repository lives on GitHub, for source deep links
-(``config_file_path`` in the dump is relative to the directory ``uc-abac dump`` ran in,
+(``config_file_path`` in the dump is relative to the directory ``abac dump`` ran in,
 so the prefix maps it to its repository path).
 """
 
