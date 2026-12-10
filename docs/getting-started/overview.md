@@ -2,7 +2,7 @@
 
 # Overview
 
-The Declarative ABAC framework lets you manage your Databricks Unity Catalog governance model as declarative YAML files. Instead of manually managing grants, tags, and policies in the workspace, you describe your ABAC (Attribute-Based Access Control) model once in version-controlled YAML. The engine reads your configs, queries the current UC state, computes a diff, and applies only the changes needed to bring UC in line with your declared intent.
+The Declarative ABAC framework for Unity Catalog lets you manage your Databricks governance model as declarative YAML files. Instead of manually managing grants, tags, and policies in the workspace, you describe your ABAC (Attribute-Based Access Control) model once in version-controlled YAML. The engine reads your configs, queries the current UC state, computes a diff, and applies only the changes needed to bring UC in line with your declared intent.
 
 ## Definitions vs resources
 

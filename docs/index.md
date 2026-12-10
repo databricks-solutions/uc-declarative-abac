@@ -2,12 +2,11 @@
 
 **Declare governance in YAML. Version it. Deploy it.**
 
-The Declarative ABAC framework lets you define your Databricks Unity Catalog Attribute-Based Access Control
-(ABAC) governance model in **declarative YAML files**. You describe the tags, grants, masking and
-filtering policies, groups, and UC objects you want; the engine reads the current state of Unity
-Catalog, computes the difference, and applies only the changes needed to bring UC in line with
-your configs. Run it from the `abac` CLI or as a GitHub Action from the repository that holds
-your YAML.
+The Declarative ABAC framework for Unity Catalog lets you define your Databricks Attribute-Based Access
+Control (ABAC) governance model in **declarative YAML files**. You describe the tags, grants, masking
+and filtering policies, groups, and UC objects you want; the engine reads the current state of Unity
+Catalog, computes the difference, and applies only the changes needed to bring UC in line with your
+configs. Run it from the `abac` CLI or as a GitHub Action from the repository that holds your YAML.
 
 ## Where to start
 

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "uc-declarative-abac"
 version = "0.17.0"
-description = "Declarative ABAC framework for Databricks Unity Catalog"
+description = "Declarative ABAC framework for Unity Catalog"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.0",
