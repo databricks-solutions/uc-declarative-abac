@@ -13,6 +13,7 @@ from databricks.sdk import WorkspaceClient
 from databricks.sdk.errors import NotFound
 
 from abac.dumper.logger import DumpLogger
+from abac.dumper.selection import build_fetch_options, select_table_specs
 from abac.dumper.sql import (
     InsertBatch,
     build_create_table_sql,
@@ -21,7 +22,6 @@ from abac.dumper.sql import (
     staging_table_name,
 )
 from abac.dumper.tables import (
-    TABLE_SPECS,
     TARGET_SCHEMA_COMMENT,
     DumpContext,
     TableSpec,
@@ -400,8 +400,8 @@ def _write_table(
     return (len(rows), len(batches))
 
 
-def _table_full_names(target_schema: str) -> list[str]:
-    return [f"{target_schema}.{spec.name}" for spec in TABLE_SPECS]
+def _table_full_names(target_schema: str, specs: tuple[TableSpec, ...]) -> list[str]:
+    return [f"{target_schema}.{spec.name}" for spec in specs]
 
 
 def dump_state(
@@ -419,10 +419,12 @@ def dump_state(
     progress_interval_seconds: float = DEFAULT_PROGRESS_INTERVAL_SECONDS,
     timezone: str = "UTC",
     replace_tables: bool = False,
+    include_tables: str | None = None,
+    exclude_tables: str | None = None,
 ) -> None:
     """Fetch the actual state behind the config and write it to the target schema.
 
-    Each table in ``TABLE_SPECS`` has its rows fully replaced: rows are loaded into a
+    Each selected table has its rows fully replaced: rows are loaded into a
     staging table and then swapped in (see ``_write_table``), so a table whose load
     fails keeps its previous snapshot; a table that doesn't exist yet is created.
     ``replace_tables`` recreates each table from its spec instead of swapping in place
@@ -438,9 +440,18 @@ def dump_state(
     ``manage_domain_owners`` set even when the config declares no groups: the full
     fetch needs the group and domain-owner id maps to read memberships, assumers, and
     domain owners (see ``fetch_actual_state``).
+
+    ``include_tables`` bounds the selection, defaulting to every table, and
+    ``exclude_tables`` removes from that set. Only selected tables are written;
+    their source reads are controlled by ``build_fetch_options``. Invalid names
+    fail before I/O, and an empty selection returns without fetching or writing.
     """
+    specs = select_table_specs(include_tables, exclude_tables)
     logger = DumpLogger(dry_run=dry_run)
     logger.log_banner()
+    if not specs:
+        logger.log_summary([])
+        return
     config = load_config(config_dir, ref_override_strategy)
     uc_helper = UnityCatalogHelper(
         workspace_client,
@@ -457,7 +468,9 @@ def dump_state(
     )
 
     logger.log_fetching_state()
-    state = fetch_actual_state(config, uc_helper, ws_helper)
+    state = fetch_actual_state(
+        config, uc_helper, ws_helper, options=build_fetch_options(specs)
+    )
     logger.log_fetched_state(state)
     context = build_dump_context(state, config, run_date_for_timezone(timezone))
 
@@ -478,7 +491,7 @@ def dump_state(
 
     logger.log_section_header("Tables")
     parallel_for_each(
-        list(TABLE_SPECS),
+        list(specs),
         partial(
             _write_table,
             target_schema=target_schema,
@@ -496,6 +509,6 @@ def dump_state(
         max_workers=max_parallel_tables,
         on_complete=_on_complete,
     )
-    logger.log_summary(_table_full_names(target_schema))
+    logger.log_summary(_table_full_names(target_schema, specs))
     if logger.errors:
         raise ExecutionBatchError(logger.errors)

@@ -443,3 +443,20 @@ def test_readthedocs_config_installs_only_locked_packages():
         for command in commands
         if "uv export" in command or "pip install" in command
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "env_name"),
+    [("include-tables", "INCLUDE_TABLES"), ("exclude-tables", "EXCLUDE_TABLES")],
+)
+def test_github_actions_dump_wires_table_filter_input_through_env_and_arguments(
+    name, env_name
+):
+    action = _load_yaml(_DEPLOY_AND_DUMP_ACTIONS["dump"])
+    inputs = action["inputs"]
+    assert name in inputs
+    assert inputs[name]["required"] == "false"
+    step = _action_run_step(_DEPLOY_AND_DUMP_ACTIONS["dump"])
+    assert step["env"].get(env_name) == f"${{{{ inputs.{name} }}}}"
+    assert f'args+=(--{name} "${{{env_name}}}")' in step["run"]
+    assert f'-n "${{{env_name}}}"' in step["run"]

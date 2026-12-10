@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import fields, replace
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from abac.fetcher import ActualState, fetch_actual_state
+import pytest
+from databricks.sdk.service.iam import GrantRule, RuleSetResponse
+
+from abac.fetcher import ActualState, FetchOptions, fetch_actual_state
 from abac.helpers import UnityCatalogHelper, WorkspaceHelper
 from abac.utils import RunContext, Scope, run_date_for_timezone
 from abac.validator import load_config
@@ -603,3 +608,167 @@ def test_fetcher_does_not_fetch_assigners_of_referenced_undeclared_governed_tags
     assert len(pii_tags) == 1
     pii = pii_tags[0]
     assert len(pii.assigners) == 0
+
+
+# --- Selective snapshot source reads ---
+
+
+@pytest.fixture
+def selective_fetch_state(tmp_yaml_dir, mock_workspace_client, monkeypatch):
+    """Real helpers with a referenced group, governed tag and mock API state."""
+    config_dict = {
+        "resources": {
+            "catalogs": {
+                "my_catalog": {
+                    "owner": "data_engineers",
+                    "tags": {"env": "prod"},
+                }
+            }
+        }
+    }
+    root = tmp_yaml_dir({"resources/catalog.yaml": config_dict})
+    setup_mock_workspace_empty_state(mock_workspace_client)
+    install_fetch_router(monkeypatch, config_dict)
+    configure_iam(
+        mock_workspace_client,
+        users=[iam_user("alice@example.com", "1")],
+        groups=[iam_group("data_engineers", "10")],
+        members_by_group_id={"10": [iam_member("1")]},
+    )
+    mock_workspace_client.config.account_id = "acc-1"
+    mock_workspace_client.domains.list_domains.return_value = iter([])
+    mock_workspace_client.tag_policies.list_tag_policies.return_value = iter(
+        [SimpleNamespace(tag_key="env", id="tp-env", description="", values=None)]
+    )
+    mock_workspace_client.account_access_control_proxy.get_rule_set.return_value = (
+        RuleSetResponse(
+            name="rule-set",
+            etag="e1",
+            grant_rules=[
+                GrantRule(
+                    role="roles/tagPolicy.assigner",
+                    principals=["users/alice@example.com"],
+                ),
+                GrantRule(
+                    role="roles/group.assumer",
+                    principals=["users/alice@example.com"],
+                ),
+            ],
+        )
+    )
+    uc_helper, ws_helper = _build_helpers(mock_workspace_client)
+    return load_config(root), uc_helper, ws_helper
+
+
+def test_fetcher_skips_restricted_rule_sets_when_assigners_and_assumers_disabled(
+    selective_fetch_state, mock_workspace_client
+):
+    state = fetch_actual_state(
+        *selective_fetch_state,
+        options=FetchOptions(governed_tag_assigners=False, group_assumers=False),
+    )
+
+    mock_workspace_client.account_access_control_proxy.get_rule_set.assert_not_called()
+    assert mock_workspace_client.tag_policies.list_tag_policies.called
+    assert mock_workspace_client.workspace_iam_v2.list_direct_group_members_proxy.called
+    assert any(group.members for group in state.groups)
+    assert all(group.assumers is None for group in state.groups)
+    assert all(not tag.assigners for tag in state.governed_tags)
+
+
+@pytest.mark.parametrize(
+    ("field", "query_marker", "state_field"),
+    [
+        ("tags", "_tags", "tags"),
+        ("privileges", "_privileges", "privileges"),
+        ("policies", "abac_policy_definitions", "policies"),
+    ],
+)
+def test_fetcher_skips_disabled_information_schema_sources(
+    selective_fetch_state, mock_workspace_client, field, query_marker, state_field
+):
+    state = fetch_actual_state(
+        *selective_fetch_state,
+        options=replace(FetchOptions(), **{field: False}),
+    )
+
+    assert not any(
+        query_marker in sql.lower() for sql in mock_workspace_client.executed_sql
+    )
+    assert not getattr(state, state_field)
+    if field == "tags":
+        assert any(
+            "_privileges" in sql.lower() for sql in mock_workspace_client.executed_sql
+        )
+
+
+def test_fetcher_skips_domain_listing_when_domains_disabled(
+    selective_fetch_state, mock_workspace_client
+):
+    state = fetch_actual_state(
+        *selective_fetch_state, options=FetchOptions(domains=False)
+    )
+
+    mock_workspace_client.domains.list_domains.assert_not_called()
+    assert not state.domains
+
+
+def test_fetcher_skips_tag_policy_inventory_when_both_tag_sources_disabled(
+    selective_fetch_state, mock_workspace_client
+):
+    state = fetch_actual_state(
+        *selective_fetch_state,
+        options=FetchOptions(governed_tags=False, governed_tag_assigners=False),
+    )
+
+    mock_workspace_client.tag_policies.list_tag_policies.assert_not_called()
+    assert not state.governed_tags
+    assert all(
+        "/tagPolicies/" not in call.kwargs["name"]
+        for call in mock_workspace_client.account_access_control_proxy.get_rule_set.call_args_list
+    )
+
+
+def test_fetcher_keeps_tag_inventory_and_assigners_when_only_inventory_output_disabled(
+    selective_fetch_state, mock_workspace_client
+):
+    state = fetch_actual_state(
+        *selective_fetch_state, options=FetchOptions(governed_tags=False)
+    )
+
+    assert mock_workspace_client.tag_policies.list_tag_policies.called
+    assert any(tag.assigners for tag in state.governed_tags)
+    assert any(
+        "/tagPolicies/" in call.kwargs["name"]
+        for call in mock_workspace_client.account_access_control_proxy.get_rule_set.call_args_list
+    )
+
+
+def test_fetcher_skips_group_members_independently_of_group_assumers(
+    selective_fetch_state, mock_workspace_client
+):
+    state = fetch_actual_state(
+        *selective_fetch_state, options=FetchOptions(group_members=False)
+    )
+
+    mock_workspace_client.workspace_iam_v2.list_direct_group_members_proxy.assert_not_called()
+    assert any(group.assumers for group in state.groups)
+    assert all(group.members is None for group in state.groups)
+
+
+def test_fetcher_reads_no_sources_when_all_fetch_options_disabled(
+    selective_fetch_state, mock_workspace_client
+):
+    options = FetchOptions(**{field.name: False for field in fields(FetchOptions)})
+
+    state = fetch_actual_state(*selective_fetch_state, options=options)
+
+    assert mock_workspace_client.executed_sql == []
+    mock_workspace_client.tag_policies.list_tag_policies.assert_not_called()
+    mock_workspace_client.domains.list_domains.assert_not_called()
+    mock_workspace_client.workspace_iam_v2.list_users_proxy.assert_not_called()
+    mock_workspace_client.workspace_iam_v2.list_groups_proxy.assert_not_called()
+    mock_workspace_client.workspace_iam_v2.list_service_principals_proxy.assert_not_called()
+    mock_workspace_client.workspace_iam_v2.list_direct_group_members_proxy.assert_not_called()
+    mock_workspace_client.account_access_control_proxy.get_rule_set.assert_not_called()
+    assert all(not getattr(state, field.name) for field in fields(state))

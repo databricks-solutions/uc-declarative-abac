@@ -17,7 +17,7 @@ from abac.cli.parser import parse_cli_args
 from abac.cli.presentation import format_error, format_status
 from abac.cli.settings import RunSettings, resolve_settings
 from abac.deployer import run
-from abac.dumper import dump_state
+from abac.dumper import dump_state, select_table_specs
 from abac.errors import ExecutionBatchError, OrchestratorError
 from abac.utils import parse_flat_scope, parse_hierarchical_scope
 from abac.validator import load_config
@@ -529,6 +529,9 @@ def cmd_dump(settings: RunSettings, namespace: argparse.Namespace) -> int:
     warehouse_id = _require_warehouse_id(settings)
     target_schema = _require_target_schema(settings)
     _check_information_schema_options(settings)
+    if not select_table_specs(settings.include_tables, settings.exclude_tables):
+        _logger.info(format_status("info", "No dump tables selected."))
+        return EXIT_SUCCESS
     workspace_client = WorkspaceClient(profile=settings.profile)
     dump_state(
         workspace_client,
@@ -543,6 +546,8 @@ def cmd_dump(settings: RunSettings, namespace: argparse.Namespace) -> int:
         max_parallel_tables=settings.max_parallel_changes,
         dry_run=dry_run,
         replace_tables=settings.replace_tables,
+        include_tables=settings.include_tables,
+        exclude_tables=settings.exclude_tables,
     )
     return EXIT_SUCCESS
 

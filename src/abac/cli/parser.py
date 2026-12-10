@@ -636,6 +636,18 @@ def _add_dump_arguments(parser: argparse.ArgumentParser) -> None:
     _add_config_dir(parser)
     _add_warehouse_id(parser)
     parser.add_argument(
+        "--include-tables",
+        default=argparse.SUPPRESS,
+        metavar="TABLES",
+        help="Comma-separated snapshot table names to include; defaults to all tables.",
+    )
+    parser.add_argument(
+        "--exclude-tables",
+        default=argparse.SUPPRESS,
+        metavar="TABLES",
+        help="Comma-separated snapshot table names to exclude; exclusions take precedence.",
+    )
+    parser.add_argument(
         "--target-schema",
         type=str,
         metavar="CATALOG.SCHEMA",

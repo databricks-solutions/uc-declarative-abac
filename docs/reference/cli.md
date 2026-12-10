@@ -216,6 +216,14 @@ Databricks.
   - yes
   - None
   - Schema to write snapshot tables into, as `<catalog>.<schema>`. Created when it doesn't exist
+* - `--include-tables`
+  - no
+  - all tables
+  - Comma-separated snapshot table names to include; see {ref}`dump-table-selection`
+* - `--exclude-tables`
+  - no
+  - None
+  - Comma-separated snapshot table names to omit, including any also in `--include-tables`
 * - `--profile`
   - no
   - None

@@ -37,6 +37,27 @@ from abac.utils import (
 
 
 @dataclass(frozen=True)
+class FetchOptions:
+    """Source reads enabled for a current-state snapshot.
+
+    Defaults preserve the existing full or deployment-scoped fetch. Callers
+    selecting snapshot tables can disable independent reads without changing
+    deployment scopes.
+    """
+
+    securables: bool = True
+    tags: bool = True
+    privileges: bool = True
+    policies: bool = True
+    governed_tags: bool = True
+    governed_tag_assigners: bool = True
+    domains: bool = True
+    principals: bool = True
+    group_members: bool = True
+    group_assumers: bool = True
+
+
+@dataclass(frozen=True)
 class ActualState:
     """Fetched workspace/UC actual state — a pure "current state" view.
 
@@ -48,9 +69,10 @@ class ActualState:
     downstream consumer can read this state view without touching the helpers.
 
     Produced by ``fetch_actual_state``. When that function is called with
-    ``settings=None`` every field reflects a full, unscoped fetch of its domain;
-    when ``run()`` passes a ``RunContext`` the sets are scoped/gated exactly as the
-    deploy pipeline requires (so e.g. ``privileges`` is empty when privilege
+    ``settings=None`` and default options, every field reflects a full, unscoped
+    fetch of its domain; when ``run()`` passes a ``RunContext`` the sets are
+    scoped/gated exactly as the deploy pipeline requires (so e.g. ``privileges``
+    is empty when privilege
     management is off, and ``governed_tags`` covers only configured names).
     """
 
@@ -180,6 +202,8 @@ def fetch_actual_state(
     uc_helper: UnityCatalogHelper,
     ws_helper: WorkspaceHelper,
     settings: RunContext | None = None,
+    *,
+    options: FetchOptions | None = None,
 ) -> ActualState:
     """Fetch the current workspace/UC state and return it as a pure ``ActualState``.
 
@@ -191,10 +215,11 @@ def fetch_actual_state(
     targets, and column-comment tables are derived from config (via the pure
     config-only compilers), while ``settings`` gates which domains are fetched at all.
 
-    ``settings=None`` fetches the complete actual state for every domain — the
-    downstream "current state" view. It also widens two config-scoped fetches from
-    "what config declares" to "what config references": group members and assumers
-    are fetched for every group referenced anywhere in config (except ``account
+    ``settings=None`` with default options fetches the complete actual state for
+    every domain — the downstream "current state" view. It also widens two
+    config-scoped fetches from "what config declares" to "what config references":
+    group members and assumers are fetched for every group referenced anywhere
+    in config (except ``account
     users``; see ``_full_group_fetch_sets``), and governed-tag assigners for every
     tag key referenced anywhere in config (``collect_referenced_tag_keys``). Callers
     wanting that complete view must build the helpers with ``manage_groups=True`` /
@@ -206,9 +231,16 @@ def fetch_actual_state(
     back to principals via the just-built caches), so running them concurrently
     with the principal fetch would read owners/members as empty and re-add them on
     every run.
+
+    ``options`` can suppress individual source reads for a selective snapshot;
+    omitted options preserve the usual full or deployment-scoped behaviour. The
+    governed-tag inventory is shared by tag definitions and assigners. Group
+    members, group assumers and domain owners require the principal cache even
+    when its own source option is disabled.
     """
     full_fetch = settings is None
     ctx = _full_fetch_context() if full_fetch else settings
+    options = options or FetchOptions()
 
     catalog_names = [c.full_name for c in config.catalogs.values()]
     desired_groups = compile_desired_groups(config, run_date=ctx.run_date)
@@ -221,6 +253,8 @@ def fetch_actual_state(
     }
     if full_fetch:
         governed_tag_fetch_names |= collect_referenced_tag_keys(config)
+    if not options.governed_tag_assigners:
+        governed_tag_fetch_names = set()
     desired_attributes = compile_desired_attributes(config)
     # RFA targets restrict the attribute fetch to securables that declare
     # ``rfa_destinations``. Non-function securables are gated by the securable-
@@ -263,21 +297,42 @@ def fetch_actual_state(
     # actual_tags is needed by either the tags domain (for the diff) or the privileges
     # domain (for policy matching against on-disk tag state when tag assignment/
     # management is off). The effective assignment scope (union) covers both.
-    need_actual_tags = ctx.enable_tag_assignment or ctx.enable_privilege_management
+    need_actual_tags = options.tags and (
+        ctx.enable_tag_assignment or ctx.enable_privilege_management
+    )
+    need_groups = ctx.group_domain_active and (
+        options.group_members or options.group_assumers
+    )
+    need_domains = ctx.domain_workflow_active and options.domains
+    need_principals = options.principals or need_groups or need_domains
     with ThreadPoolExecutor() as pool:
-        actual_securables_f = pool.submit(
-            uc_helper.fetch_actual_securables,
-            catalog_names,
-            rfa_targets,
-            column_comment_tables,
-            data_classification_targets=data_classification_targets,
+        actual_securables_f = (
+            pool.submit(
+                uc_helper.fetch_actual_securables,
+                catalog_names,
+                rfa_targets,
+                column_comment_tables,
+                data_classification_targets=data_classification_targets,
+            )
+            if options.securables
+            else None
         )
-        actual_policies_f = pool.submit(uc_helper.fetch_actual_policies, catalog_names)
-        actual_governed_tags_f = pool.submit(
-            ws_helper.fetch_actual_governed_tags,
-            governed_tag_fetch_names,
+        actual_policies_f = (
+            pool.submit(uc_helper.fetch_actual_policies, catalog_names)
+            if options.policies
+            else None
         )
-        principals_f = pool.submit(ws_helper.fetch_principals)
+        actual_governed_tags_f = (
+            pool.submit(
+                ws_helper.fetch_actual_governed_tags,
+                governed_tag_fetch_names,
+            )
+            if options.governed_tags or options.governed_tag_assigners
+            else None
+        )
+        principals_f = (
+            pool.submit(ws_helper.fetch_principals) if need_principals else None
+        )
         actual_tags_f = (
             pool.submit(uc_helper.fetch_actual_tags, catalog_names)
             if need_actual_tags
@@ -285,21 +340,30 @@ def fetch_actual_state(
         )
         actual_privs_f = (
             pool.submit(uc_helper.fetch_actual_privileges, catalog_names)
-            if ctx.enable_privilege_management
+            if ctx.enable_privilege_management and options.privileges
             else None
         )
 
-        actual_securables, actual_attributes = actual_securables_f.result()
-        actual_policies = actual_policies_f.result()
-        actual_governed_tags = actual_governed_tags_f.result()
-        principals_f.result()
+        actual_securables, actual_attributes = (
+            actual_securables_f.result()
+            if actual_securables_f is not None
+            else (set(), set())
+        )
+        actual_policies = (
+            actual_policies_f.result() if actual_policies_f is not None else set()
+        )
+        actual_governed_tags = (
+            actual_governed_tags_f.result()
+            if actual_governed_tags_f is not None
+            else set()
+        )
+        if principals_f is not None:
+            principals_f.result()
         actual_tags = actual_tags_f.result() if actual_tags_f is not None else set()
         actual_privileges = (
             actual_privs_f.result() if actual_privs_f is not None else set()
         )
-    actual_domains = (
-        ws_helper.fetch_actual_domains() if ctx.domain_workflow_active else set()
-    )
+    actual_domains = ws_helper.fetch_actual_domains() if need_domains else set()
 
     group_fetch = (
         _full_group_fetch_sets(config, desired_groups)
@@ -310,19 +374,29 @@ def fetch_actual_state(
         ws_helper.fetch_actual_groups(
             group_fetch.names,
             group_fetch.ids,
-            member_fetch_names=group_fetch.member_names,
-            member_fetch_ids=group_fetch.member_ids,
-            assumer_fetch_names=group_fetch.assumer_names,
-            assumer_fetch_ids=group_fetch.assumer_ids,
+            member_fetch_names=(
+                group_fetch.member_names if options.group_members else frozenset()
+            ),
+            member_fetch_ids=(
+                group_fetch.member_ids if options.group_members else frozenset()
+            ),
+            assumer_fetch_names=(
+                group_fetch.assumer_names if options.group_assumers else frozenset()
+            ),
+            assumer_fetch_ids=(
+                group_fetch.assumer_ids if options.group_assumers else frozenset()
+            ),
         )
-        if ctx.group_domain_active
+        if need_groups
         else set()
     )
     # Group deletion needs the full account-group inventory (identity + provenance
     # only) to find Databricks-managed groups absent from config. Cheap — built from
     # caches populated during fetch_principals, no extra API calls.
     all_account_groups = (
-        ws_helper.list_account_groups() if ctx.enable_group_deletion else set()
+        ws_helper.list_account_groups()
+        if ctx.enable_group_deletion and need_groups
+        else set()
     )
 
     return ActualState(
@@ -335,5 +409,5 @@ def fetch_actual_state(
         tags=frozenset(actual_tags),
         policies=frozenset(actual_policies),
         privileges=frozenset(actual_privileges),
-        principals=ws_helper.get_principals(),
+        principals=ws_helper.get_principals() if need_principals else {},
     )
