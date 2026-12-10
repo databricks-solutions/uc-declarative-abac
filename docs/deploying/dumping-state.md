@@ -15,6 +15,8 @@ abac dump --config-dir ./configs --warehouse-id <warehouse-id> --target-schema m
 - `--config-dir`: Path to the YAML config directory (required)
 - `--warehouse-id`: SQL warehouse ID (required)
 - `--target-schema <catalog>.<schema>`: Schema to write the tables into; created, with a comment describing it, when it does not exist (required). Also settable as `target_schema` in `abac.yml` or `ABAC_TARGET_SCHEMA`
+- `--include-tables`: Comma-separated snapshot table names to dump; defaults to all tables
+- `--exclude-tables`: Comma-separated snapshot table names to omit; exclusions take precedence over inclusions
 - `--profile`: Optional Databricks CLI profile name from `~/.databrickscfg`; omit to use unified auth via env vars
 - `--system-catalog`: Deprecated; use `--information-schema`. Catalog containing the `information_schema` views; defaults to `system`
 - `--information-schema`: Existing `<catalog>.<schema>` holding the views used to read state; defaults to `system.information_schema`; see {ref}`system-table-proxy-catalogs`
@@ -24,6 +26,25 @@ abac dump --config-dir ./configs --warehouse-id <warehouse-id> --target-schema m
 - `--replace-tables`: Recreate each table before loading (brief empty window); default is false (swap rows atomically)
 - `--dry-run`: Log what would be written without executing
 
+(dump-table-selection)=
+## Selecting tables
+
+Use the names in {ref}`dump-table-list` to select the snapshot tables to write. Both flags can be set: `--include-tables` bounds the selection, then `--exclude-tables` removes tables from it, regardless of flag order. Without either flag, all 12 tables are dumped. Names are case-sensitive; surrounding whitespace and duplicates are ignored. Unknown names fail the run before any state is read or written. An empty include value means all tables; an empty final selection does nothing.
+
+For example, omit the assigner and assumer tables to avoid reading their account access-control rule sets:
+
+```bash
+abac dump --config-dir ./configs --warehouse-id <warehouse-id> \
+  --target-schema main.uc_abac_state \
+  --exclude-tables governed_tag_assigners,group_assumers
+```
+
+The settings keys are `include_tables` and `exclude_tables`, with environment variables `ABAC_INCLUDE_TABLES` and `ABAC_EXCLUDE_TABLES`. Both use comma-separated strings and the usual {ref}`settings` precedence.
+
+Only selected tables are created or refreshed, including in dry-run previews. Existing excluded tables keep their previous contents. Selected tables can still require shared data: tag assigners need the governed-tag inventory, and principal-valued rows need principal metadata. Excluding `securable_tags` skips tag reads; privileges are still dumped, but their `config_file_path` can be NULL when attribution depends on tags.
+
+To feed {ref}`policy-explorer`, refresh all eight tables it requires together: `securables`, `securable_tags`, `securable_privileges`, `abac_policies`, `pseudo_policies`, `governed_tags`, `principals`, and `group_members`. The example above retains all of them.
+
 ## Atomic semantics
 
 Rows are loaded into a `_tmp_<table>` staging table first and then swapped into the table in one atomic step, so readers never see an empty or partly loaded table. A table that fails to load keeps its previous contents, and the run exits non-zero. Pass `--replace-tables` to always recreate each table, so its columns are in spec order; a recreated table is briefly empty while it reloads, and is left empty if that reload fails.
@@ -32,6 +53,7 @@ Rows are loaded into a `_tmp_<table>` staging table first and then swapped into 
 
 When a new version adds columns to an existing table, they are appended at the end. Column comments are kept up to date either way. A table that does not yet exist is created. An existing table that cannot be updated in place (for example, after an incompatible column type change) is recreated instead, with a warning.
 
+(dump-table-list)=
 ## Dumped tables
 
 ```{list-table}
@@ -92,6 +114,7 @@ Every table's first column, `config_file_path`, is the config YAML file that dec
 The identity used to run the dump action needs:
 
 - The {ref}`authentication` permissions required for read access to state (`workspace admin` and `metastore admin`)
+- Tag Policy Manager on the governed tags whose assigners are read, and Group Manager on the groups whose assumers are read, or Account Admin. Exclude `governed_tag_assigners` and `group_assumers` respectively when these permissions are unavailable
 - `USE CATALOG` and `CREATE SCHEMA` on the target catalog when the schema does not yet exist, or `USE SCHEMA` and `CREATE TABLE` (and `MODIFY` on the tables after the first run) when it does
 
 For full context, see {ref}`github-actions`.

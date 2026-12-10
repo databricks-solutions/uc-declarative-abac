@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from pathlib import Path
@@ -1950,3 +1951,154 @@ def test_dumper_writer_skips_remaining_batches_after_a_batch_fails(
         _normalize_sql_backticks(s) for s in mock_workspace_client.executed_sql
     ]
     assert len([s for s in statements if s.startswith(_STAGING_SECURABLES_INSERT)]) == 1
+
+
+# --- Selective table dumps ---
+
+
+@pytest.mark.parametrize(
+    ("include", "exclude", "expected"),
+    [
+        ("principals,securables", None, {"principals", "securables"}),
+        ("principals,securables", "principals", {"securables"}),
+        (
+            None,
+            "governed_tag_assigners,group_assumers",
+            {
+                spec.name
+                for spec in TABLE_SPECS
+                if spec.name not in {"governed_tag_assigners", "group_assumers"}
+            },
+        ),
+    ],
+)
+def test_dumper_writer_writes_only_selected_tables(
+    mock_workspace_client, tmp_path, include, exclude, expected
+):
+    config_dir = _build_minimal_config_dir(tmp_path)
+    _mark_all_tables_as_existing(mock_workspace_client)
+
+    with patch(
+        "abac.dumper.writer.fetch_actual_state",
+        return_value=_build_minimal_actual_state(),
+    ):
+        dump_state(
+            mock_workspace_client,
+            config_dir=config_dir,
+            warehouse_id="wh",
+            target_schema="main.state",
+            include_tables=include,
+            exclude_tables=exclude,
+        )
+
+    touched = {
+        name.removeprefix("_tmp_")
+        for statement in mock_workspace_client.executed_sql
+        for name in re.findall(
+            r"main\.state\.(\w+)", _normalize_sql_backticks(statement)
+        )
+    }
+    assert touched == expected
+
+
+def test_dumper_writer_forwards_selected_source_reads_to_fetcher(
+    mock_workspace_client, tmp_path
+):
+    config_dir = _build_minimal_config_dir(tmp_path)
+    with patch(
+        "abac.dumper.writer.fetch_actual_state",
+        return_value=_build_minimal_actual_state(),
+    ) as mock_fetch:
+        dump_state(
+            mock_workspace_client,
+            config_dir=config_dir,
+            warehouse_id="wh",
+            target_schema="main.state",
+            exclude_tables="governed_tag_assigners,group_assumers,securable_tags",
+        )
+
+    options = mock_fetch.call_args.kwargs.get("options")
+    assert options is not None
+    assert not options.governed_tag_assigners
+    assert not options.group_assumers
+    assert not options.tags
+    assert options.group_members
+    assert options.privileges
+
+
+def test_dumper_writer_honors_selection_in_dry_run(
+    mock_workspace_client, tmp_path, caplog
+):
+    config_dir = _build_minimal_config_dir(tmp_path)
+    with (
+        patch(
+            "abac.dumper.writer.fetch_actual_state",
+            return_value=_build_minimal_actual_state(),
+        ),
+        caplog.at_level(logging.INFO),
+    ):
+        dump_state(
+            mock_workspace_client,
+            config_dir=config_dir,
+            warehouse_id="wh",
+            target_schema="main.state",
+            include_tables="principals,securables",
+            exclude_tables="principals",
+            dry_run=True,
+        )
+
+    assert mock_workspace_client.executed_sql == []
+    assert "main.state.securables" in caplog.text
+    assert "main.state.principals" not in caplog.text
+    assert "main.state.group_members" not in caplog.text
+
+
+def test_dumper_writer_performs_no_io_when_selection_is_empty(
+    mock_workspace_client, tmp_path
+):
+    config_dir = _build_minimal_config_dir(tmp_path)
+    from abac.validator import load_config
+
+    with (
+        patch("abac.dumper.writer.load_config", wraps=load_config) as mock_load,
+        patch(
+            "abac.dumper.writer.fetch_actual_state",
+            return_value=_build_minimal_actual_state(),
+        ) as mock_fetch,
+    ):
+        dump_state(
+            mock_workspace_client,
+            config_dir=config_dir,
+            warehouse_id="wh",
+            target_schema="main.state",
+            include_tables="principals",
+            exclude_tables="principals",
+        )
+
+    mock_load.assert_not_called()
+    mock_fetch.assert_not_called()
+    assert mock_workspace_client.mock_calls == []
+
+
+@pytest.mark.parametrize("field", ["include_tables", "exclude_tables"])
+def test_dumper_writer_rejects_unknown_tables_before_io(
+    mock_workspace_client, tmp_path, field
+):
+    config_dir = _build_minimal_config_dir(tmp_path)
+    with (
+        patch(
+            "abac.dumper.writer.fetch_actual_state",
+            return_value=_build_minimal_actual_state(),
+        ) as mock_fetch,
+        pytest.raises(ValueError, match="misspelled_table"),
+    ):
+        dump_state(
+            mock_workspace_client,
+            config_dir=config_dir,
+            warehouse_id="wh",
+            target_schema="main.state",
+            **{field: "misspelled_table"},
+        )
+
+    mock_fetch.assert_not_called()
+    assert mock_workspace_client.mock_calls == []

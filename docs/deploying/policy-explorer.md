@@ -23,7 +23,7 @@ Ownership and admin roles are not modelled. A mask or filter condition the explo
 
 ## How it works
 
-The app loads every dump table from the target schema when it starts, through a SQL warehouse, as the app's service principal. Run `abac dump` after each deployment to keep the tables current, then refresh the app (`POST /api/refresh`, or restart it) to reload them.
+The app loads its {ref}`required snapshot tables <dump-table-selection>` from the target schema when it starts, through a SQL warehouse, as the app's service principal. Run `abac dump` after each deployment to keep the tables current, then refresh the app (`POST /api/refresh`, or restart it) to reload them.
 
 ```{figure} ../_static/policy-explorer-architecture.svg
 :alt: Architecture of ABAC Policy Explorer. abac deploy applies the YAML configs to Unity Catalog and abac dump writes the deployed state to dump tables. The app reads the tables through a SQL warehouse, rebuilds and caches a model, and serves verdicts and graphs to a React UI over a REST API. The UI links back to the config files on GitHub.
@@ -34,7 +34,7 @@ ABAC Policy Explorer components and data flows.
 
 1. `abac deploy` applies the YAML configs to Unity Catalog: tags, grants, ABAC policies, and groups.
 2. `abac dump` reads the deployed state back from Unity Catalog and writes it to tables in the target schema.
-3. The app's dump reader runs a `SELECT` on each dump table through the SQL warehouse, as the app's service principal.
+3. The app's dump reader runs a `SELECT` on each required table through the SQL warehouse, as the app's service principal.
 4. The model loader parses the rows (policies, tag conditions, group memberships), and matching reconciles each grant policy with the privileges Unity Catalog holds: each privilege is attributed to the policy that produces it, a manual grant, or drift. The model store caches the result as one model shared by every user.
 5. The UI asks the REST API (`/api/*`) for verdicts and graphs, which are computed from the cached model on demand.
 6. With `repo_slug` set, nodes and edges link to the config file on GitHub that declares them.

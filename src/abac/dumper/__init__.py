@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from abac.dumper.attribution import ConfigPaths, build_config_paths
 from abac.dumper.logger import DumpLogger
+from abac.dumper.selection import build_fetch_options, select_table_specs
 from abac.dumper.sql import (
     INSERT_MAX_BYTES,
     INSERT_MAX_ROWS,
@@ -43,11 +44,13 @@ __all__ = [
     "build_config_paths",
     "build_create_table_sql",
     "build_dump_context",
+    "build_fetch_options",
     "build_insert_batches",
     "build_insert_statements",
     "build_overwrite_from_sql",
     "dump_state",
     "render_sql_literal",
+    "select_table_specs",
     "split_securable_name",
     "staging_table_name",
 ]

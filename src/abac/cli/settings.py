@@ -78,6 +78,8 @@ _ENV_FIELD_MAP: dict[str, str] = {
     "ref_override_strategy": "REF_OVERRIDE_STRATEGY",
     "max_parallel_changes": "MAX_PARALLEL_CHANGES",
     "replace_tables": "REPLACE_TABLES",
+    "include_tables": "INCLUDE_TABLES",
+    "exclude_tables": "EXCLUDE_TABLES",
 }
 
 
@@ -139,6 +141,8 @@ class RunSettings(BaseModel):
     ref_override_strategy: Literal["merge", "replace"] = "merge"
     max_parallel_changes: int = Field(default=8, ge=1)
     replace_tables: bool = False
+    include_tables: str | None = None
+    exclude_tables: str | None = None
 
     @field_validator("timezone")
     @classmethod

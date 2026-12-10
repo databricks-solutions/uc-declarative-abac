@@ -908,3 +908,37 @@ def test_parser_reports_abac_prog_name_in_version(capsys):
 def test_parser_help_usage_uses_abac_prog_name(capsys):
     output = _help_output(["--help"], capsys)
     assert "USAGE: abac" in output
+
+
+# --- Dump table selection ---
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--include-tables", "principals,securables", "--exclude-tables", "principals"],
+        ["--exclude-tables", "principals", "--include-tables", "principals,securables"],
+    ],
+)
+def test_parser_accepts_both_dump_table_filters_in_either_order(args):
+    namespace = parse_cli_args(["dump", *args])
+
+    assert namespace.include_tables == "principals,securables"
+    assert namespace.exclude_tables == "principals"
+
+
+def test_parser_documents_both_dump_table_filters(capsys):
+    output = _help_output(["dump", "--help"], capsys)
+
+    assert "--include-tables" in output
+    assert "--exclude-tables" in output
+    assert "precedence" in output.lower() or "exclusion" in output.lower()
+
+
+@pytest.mark.parametrize("command", ["validate", "deploy"])
+@pytest.mark.parametrize("flag", ["--include-tables", "--exclude-tables"])
+def test_parser_rejects_dump_table_filters_on_other_commands(command, flag):
+    with pytest.raises(SystemExit) as exc_info:
+        parse_cli_args([command, flag, "principals"])
+
+    assert exc_info.value.code == 2

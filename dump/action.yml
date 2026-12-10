@@ -19,6 +19,18 @@ inputs:
       Schema to write the snapshot tables into, as <catalog>.<schema>. Created when it
       does not exist.
     required: true
+  include-tables:
+    description: >-
+      Comma-separated snapshot table names to include. Omit to include all tables.
+      Exclusions take precedence when both filters are set.
+    required: false
+    default: ''
+  exclude-tables:
+    description: >-
+      Comma-separated snapshot table names to exclude from the included tables.
+      Omit to exclude none.
+    required: false
+    default: ''
   system-catalog:
     description: >-
       DEPRECATED, use information-schema. Catalog containing the
@@ -103,6 +115,8 @@ runs:
         CONFIG_DIR: ${{ inputs.config-dir }}
         WAREHOUSE_ID: ${{ inputs.warehouse-id }}
         TARGET_SCHEMA: ${{ inputs.target-schema }}
+        INCLUDE_TABLES: ${{ inputs.include-tables }}
+        EXCLUDE_TABLES: ${{ inputs.exclude-tables }}
         SYSTEM_CATALOG: ${{ inputs.system-catalog }}
         INFORMATION_SCHEMA: ${{ inputs.information-schema }}
         PER_CATALOG_INFORMATION_SCHEMA: ${{ inputs.per-catalog-information-schema }}
@@ -119,6 +133,12 @@ runs:
           --target-schema "${TARGET_SCHEMA}"
           --system-catalog "${SYSTEM_CATALOG}"
         )
+        if [[ -n "${INCLUDE_TABLES}" ]]; then
+          args+=(--include-tables "${INCLUDE_TABLES}")
+        fi
+        if [[ -n "${EXCLUDE_TABLES}" ]]; then
+          args+=(--exclude-tables "${EXCLUDE_TABLES}")
+        fi
         args+=(--information-schema "${INFORMATION_SCHEMA}")
         if [[ "${PER_CATALOG_INFORMATION_SCHEMA}" == "true" ]]; then
           args+=(--per-catalog-information-schema)

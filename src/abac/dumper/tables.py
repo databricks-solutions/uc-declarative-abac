@@ -69,7 +69,7 @@ from abac.utils import is_account_users_group
 RowValue = str | int | bool | tuple[str | None, ...] | dict[str, tuple[str, ...]] | None
 Row = dict[str, RowValue]
 
-_REPLACED_NOTE = "Fully replaced by every abac dump run."
+_REPLACED_NOTE = "Fully replaced whenever selected by abac dump."
 _EXTENSION_NOTE = "Extension: not in the base system table."
 _IDENTIFIER_NOTE = "by canonical identifier (username, group name, or service principal application ID)"
 
@@ -77,7 +77,7 @@ TARGET_SCHEMA_COMMENT = (
     "Snapshot tables written by abac dump: the current Unity Catalog and account "
     "state behind a Declarative ABAC config (securables, function filter "
     "rules, tags, privileges, policies, governed tags, domains, principals, and group "
-    "memberships). Every table is fully replaced by each abac dump run; see each "
+    "memberships). Each selected table is fully replaced by abac dump; see each "
     "table's comment for its grain and source. Each table's config_file_path column "
     "links rows back to the Declarative ABAC config file that declares them."
 )

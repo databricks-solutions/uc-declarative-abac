@@ -1863,3 +1863,106 @@ def test_commands_return_config_error_code_when_both_default_settings_files_pres
     stderr = capsys.readouterr().err
     assert "uc_abac.yml" in stderr
     assert re.search(r"(?<![A-Za-z_])abac\.yml", stderr)
+
+
+# --- Dump table selection passthrough ---
+
+
+@pytest.mark.parametrize("source", ["cli", "environment", "settings-file"])
+def test_commands_forwards_both_dump_table_filters(monkeypatch, tmp_path, source):
+    monkeypatch.chdir(tmp_path)
+    captured = {}
+    monkeypatch.setattr(cli, "WorkspaceClient", lambda **_: object())
+    monkeypatch.setattr(cli, "dump_state", lambda _ws, **kw: captured.update(kw))
+    include = "principals,securables"
+    exclude = "principals"
+    args = [
+        "dump",
+        "--config-dir",
+        "cfg",
+        "--warehouse-id",
+        "wh",
+        "--target-schema",
+        "main.state",
+    ]
+    if source == "cli":
+        args.extend(["--include-tables", include, "--exclude-tables", exclude])
+    elif source == "environment":
+        monkeypatch.setenv("ABAC_INCLUDE_TABLES", include)
+        monkeypatch.setenv("ABAC_EXCLUDE_TABLES", exclude)
+    else:
+        (tmp_path / "abac.yml").write_text(
+            f"include_tables: {include}\nexclude_tables: {exclude}\n"
+        )
+
+    exit_code = cli.run_cli(args)
+
+    assert exit_code == 0
+    assert captured.get("include_tables") == include
+    assert captured.get("exclude_tables") == exclude
+
+
+@pytest.mark.parametrize("flag", ["--include-tables", "--exclude-tables"])
+def test_commands_rejects_unknown_dump_table_before_building_client(
+    monkeypatch, tmp_path, flag
+):
+    monkeypatch.chdir(tmp_path)
+    clients = []
+    dumps = []
+    monkeypatch.setattr(cli, "WorkspaceClient", lambda **kw: clients.append(kw))
+    monkeypatch.setattr(cli, "dump_state", lambda _ws, **kw: dumps.append(kw))
+
+    exit_code = cli.run_cli(
+        [
+            "dump",
+            "--config-dir",
+            "cfg",
+            "--warehouse-id",
+            "wh",
+            "--target-schema",
+            "main.state",
+            flag,
+            "misspelled_table",
+        ]
+    )
+
+    assert exit_code != 0
+    assert clients == []
+    assert dumps == []
+
+
+@pytest.mark.parametrize("source", ["cli", "environment", "settings-file"])
+def test_commands_skips_client_and_dump_when_table_selection_is_empty(
+    monkeypatch, tmp_path, source
+):
+    monkeypatch.chdir(tmp_path)
+    clients = []
+    dumps = []
+    monkeypatch.setattr(cli, "WorkspaceClient", lambda **kw: clients.append(kw))
+    monkeypatch.setattr(cli, "dump_state", lambda _ws, **kw: dumps.append(kw))
+    args = [
+        "dump",
+        "--config-dir",
+        "cfg",
+        "--warehouse-id",
+        "wh",
+        "--target-schema",
+        "main.state",
+    ]
+    if source == "cli":
+        args.extend(
+            ["--include-tables", "principals", "--exclude-tables", "principals"]
+        )
+    elif source == "environment":
+        monkeypatch.setenv("ABAC_INCLUDE_TABLES", "principals")
+        monkeypatch.setenv("ABAC_EXCLUDE_TABLES", "principals")
+    else:
+        (tmp_path / "abac.yml").write_text(
+            "include_tables: principals\nexclude_tables: principals\n"
+        )
+
+    exit_code = cli.run_cli(args)
+
+    assert exit_code == 0
+    assert clients == []
+    assert dumps == []

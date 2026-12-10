@@ -748,3 +748,34 @@ def test_settings_prefers_cli_flag_over_abac_env_var(monkeypatch, tmp_path: Path
 
     # Then
     assert settings.warehouse_id == "wh-cli"
+
+
+# --- Dump table selection settings ---
+
+
+@pytest.mark.parametrize("field", ["include_tables", "exclude_tables"])
+@pytest.mark.parametrize("prefix", ["ABAC_", "UC_ABAC_"])
+@pytest.mark.parametrize(
+    ("file_value", "env_value", "cli_value", "expected"),
+    [
+        (None, None, None, None),
+        ("securables", None, None, "securables"),
+        ("securables", "principals", None, "principals"),
+        ("securables", "principals", "group_members", "group_members"),
+        ("securables", "", None, "securables"),
+        ("securables", None, "", ""),
+    ],
+)
+def test_settings_resolves_dump_table_filters_with_normal_precedence(
+    monkeypatch, tmp_path, field, prefix, file_value, env_value, cli_value, expected
+):
+    monkeypatch.chdir(tmp_path)
+    if file_value is not None:
+        (tmp_path / "abac.yml").write_text(yaml.safe_dump({field: file_value}))
+    if env_value is not None:
+        monkeypatch.setenv(f"{prefix}{field.upper()}", env_value)
+    overrides = {} if cli_value is None else {field: cli_value}
+
+    settings = resolve_settings(overrides)
+
+    assert getattr(settings, field) == expected

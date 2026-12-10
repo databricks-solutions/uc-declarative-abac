@@ -329,6 +329,14 @@ A third companion action at `dump/action.yml` runs `abac dump` to snapshot your 
   - yes
   - None
   - Schema to write the snapshot tables into, as `<catalog>.<schema>`. Created when it does not exist.
+* - `include-tables`
+  - no
+  - all tables
+  - Comma-separated snapshot table names to include; see {ref}`dump-table-selection`
+* - `exclude-tables`
+  - no
+  - None
+  - Comma-separated snapshot table names to omit; exclusions take precedence over inclusions
 * - `system-catalog`
   - no
   - `system`
