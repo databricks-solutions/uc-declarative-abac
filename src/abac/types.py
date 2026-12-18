@@ -154,12 +154,15 @@ SECURABLE_TYPE_PRIVILEGE_MAP: dict[SecurableType, set[PrivilegeType]] = {
     SecurableType.COLUMN: frozenset(),
 }
 
+# Only GA privileges are added. Secret privileges (*_SECRET) are never added; they
+# must always be granted explicitly.
 ABSTRACT_PRIVILEGE_MAP: dict[AbstractedPrivilegeType, frozenset[PrivilegeType]] = {
     AbstractedPrivilegeType.READ: frozenset(
         {
             PrivilegeType.SELECT,
             PrivilegeType.READ_VOLUME,
             PrivilegeType.EXECUTE,
+            PrivilegeType.READ_FEATURE,
         }
     ),
     AbstractedPrivilegeType.WRITE: frozenset(
@@ -192,6 +195,8 @@ ABSTRACT_PRIVILEGE_MAP: dict[AbstractedPrivilegeType, frozenset[PrivilegeType]] 
             PrivilegeType.CREATE_MATERIALIZED_VIEW,
             PrivilegeType.CREATE_MODEL,
             PrivilegeType.CREATE_MODEL_VERSION,
+            PrivilegeType.CREATE_FEATURE,
+            PrivilegeType.CREATE_SERVICE,
         }
     ),
 }
