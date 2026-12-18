@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from abac.configs import ResourcesConfig
+from abac.configs import FilterRuleConfig, FunctionConfig, ResourcesConfig
 from abac.resources.principals import Principal
 from abac.resources.securables import (
     Column,
@@ -17,6 +17,7 @@ from abac.resources.securables import (
     Table,
     compile_desired_attributes,
     compile_desired_securables,
+    compile_filter_rule,
 )
 from abac.types import (
     PrincipalType,
@@ -1729,3 +1730,71 @@ def test_securable_compiler_keeps_filter_rules_none_for_return_function():
 
     assert func.definition == "x = 'hi'"
     assert func.filter_rules is None
+
+
+# ---------------------------------------------------------------------------
+# compile_filter_rule
+# ---------------------------------------------------------------------------
+
+
+def _match_rule_config(parameters: list[dict], rule: dict) -> FilterRuleConfig:
+    """Validate a function holding ``rule`` as its only match rule and return that
+    rule config."""
+    function = FunctionConfig.model_validate(
+        {
+            "name": "row_filter",
+            "catalog_name": "my_catalog",
+            "schema_name": "shared",
+            "parameters": parameters,
+            "match_rules": [rule],
+        }
+    )
+    (rule_config,) = function.match_rules
+    return rule_config
+
+
+def test_securable_compiler_compile_filter_rule_builds_condition_rule():
+    """A condition rule config compiles to a ConditionRule carrying the same condition."""
+    rule = _match_rule_config(
+        [{"name": "region", "type": "STRING"}],
+        {"condition": "region IS NOT NULL"},
+    )
+
+    result = compile_filter_rule(rule, {"region": "STRING"})
+
+    assert result == ConditionRule(condition="region IS NOT NULL")
+
+
+def test_securable_compiler_compile_filter_rule_builds_rls_mapping_rule_with_rendered_literals():
+    """An rls_mapping rule config compiles to an RlsMappingRule: the parameter,
+    operator and identity are carried over, an INT key is rendered as a canonical
+    integer literal, a '*' key becomes a None literal, and each entry's principals
+    are unresolved and keep their order. A STRING key is rendered as a quoted
+    literal."""
+    int_rule = _match_rule_config(
+        [{"name": "store_id", "type": "INT"}],
+        {
+            "operator": "<=",
+            "rls_mapping": {"042": "alice", "*": ["bob", "carol"]},
+        },
+    )
+    string_rule = _match_rule_config(
+        [{"name": "region", "type": "STRING"}],
+        {"identity": "current_user", "rls_mapping": {"AMER": "amer_readers"}},
+    )
+
+    int_result = compile_filter_rule(int_rule, {"store_id": "INT"})
+    string_result = compile_filter_rule(string_rule, {"region": "STRING"})
+
+    assert isinstance(int_result, RlsMappingRule)
+    assert int_result.parameter == "store_id"
+    assert int_result.operator == "<="
+    assert int_result.identity is None
+    assert int_result.entries == (
+        ("42", (_unknown_owner("alice"),)),
+        (None, (_unknown_owner("bob"), _unknown_owner("carol"))),
+    )
+    assert isinstance(string_result, RlsMappingRule)
+    assert string_result.parameter == "region"
+    assert string_result.identity == "current_user"
+    assert string_result.entries == (("'AMER'", (_unknown_owner("amer_readers"),)),)

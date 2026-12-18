@@ -229,6 +229,124 @@ def _emit_privileges(
     return result
 
 
+_DESCENDANT_SECURABLE_TYPES: dict[SecurableType, frozenset[SecurableType]] = {
+    SecurableType.CATALOG: frozenset(
+        {SecurableType.SCHEMA, SecurableType.TABLE, SecurableType.VOLUME}
+    ),
+    SecurableType.SCHEMA: frozenset({SecurableType.TABLE, SecurableType.VOLUME}),
+    SecurableType.TABLE: frozenset(),
+    SecurableType.VOLUME: frozenset(),
+}
+
+
+def _expand_declared_privileges(
+    entries: Iterable[PrivilegeType | AbstractedPrivilegeType],
+) -> tuple[PrivilegeType, ...]:
+    """Expand declared entries in place into concrete privileges.
+
+    Each entry's concrete privileges are sorted by ``.value`` so that an
+    abstraction's members have a stable order. Duplicates are dropped, keeping
+    the first occurrence, so the result follows the declared order of the
+    entries.
+    """
+    expanded = (
+        privilege
+        for entry in entries
+        for privilege in sorted(_expand_privilege(entry), key=lambda p: p.value)
+    )
+    return tuple(dict.fromkeys(expanded))
+
+
+def _securable_types_in_scope(policy: GrantPolicyConfig) -> frozenset[SecurableType]:
+    """Return the policy's attachment type plus every type beneath it.
+
+    A target securable is within the policy's scope only when its type is in
+    this set, mirroring the name-based ``_is_within_scope`` check that
+    ``_emit_privileges`` applies.
+    """
+    parent = policy.parent_securable_type
+    return frozenset({parent}) | _DESCENDANT_SECURABLE_TYPES[parent]
+
+
+def _candidate_securable_types(policy: GrantPolicyConfig) -> frozenset[SecurableType]:
+    """Return the securable types a policy could match.
+
+    When ``for`` is set, only that type is a candidate. When it is unset, the
+    policy applies to every type in scope, so the candidates are the attachment
+    type and its descendants.
+    """
+    if policy.for_securable_type is not None:
+        return frozenset({policy.for_securable_type})
+    return _securable_types_in_scope(policy)
+
+
+def _target_type_for_privilege(
+    privilege: PrivilegeType,
+    candidate: SecurableType,
+) -> SecurableType:
+    """Return the type of the securable ``privilege`` is emitted on when the
+    matched securable has type ``candidate``.
+
+    This is the type-level counterpart of ``_target_for_privilege``.
+    USE_CATALOG always targets a catalog. USE_SCHEMA targets a schema when the
+    candidate sits below a catalog. Every other privilege targets the candidate
+    itself.
+    """
+    if privilege == PrivilegeType.USE_CATALOG:
+        return SecurableType.CATALOG
+    if (
+        privilege == PrivilegeType.USE_SCHEMA
+        and candidate in _DESCENDANT_SECURABLE_TYPES[SecurableType.CATALOG]
+    ):
+        return SecurableType.SCHEMA
+    return candidate
+
+
+def _is_privilege_emittable_on(
+    privilege: PrivilegeType,
+    candidate: SecurableType,
+    policy: GrantPolicyConfig,
+) -> bool:
+    """Return True if ``policy`` could emit ``privilege`` for a matched securable
+    of type ``candidate``.
+
+    The resolved target type must be within the policy's scope, and the privilege
+    must be allowed on that target type. A type with no entry in
+    ``SECURABLE_TYPE_PRIVILEGE_MAP`` allows every privilege.
+    """
+    target = _target_type_for_privilege(privilege, candidate)
+    if target not in _securable_types_in_scope(policy):
+        return False
+    allowed = SECURABLE_TYPE_PRIVILEGE_MAP.get(target)
+    return allowed is None or privilege in allowed
+
+
+def _policy_can_grant(policy: GrantPolicyConfig, privilege: PrivilegeType) -> bool:
+    """Return True if ``privilege`` is emittable for at least one candidate type
+    of ``policy``."""
+    return any(
+        _is_privilege_emittable_on(privilege, candidate, policy)
+        for candidate in _candidate_securable_types(policy)
+    )
+
+
+def resolve_grant_policy_privileges(
+    policy: GrantPolicyConfig,
+) -> tuple[PrivilegeType, ...]:
+    """Return the concrete UC privileges ``policy`` can grant, in declared order.
+
+    Abstractions expand to their concrete privileges, then only the privileges the
+    policy could emit on some securable it can match are kept, mirroring
+    ``_emit_privileges``. This is computed from securable types alone, so it is an
+    upper bound on what the policy can grant, not what it currently matches.
+    """
+    return tuple(
+        privilege
+        for privilege in _expand_declared_privileges(policy.privileges)
+        if _policy_can_grant(policy, privilege)
+    )
+
+
 def _policy_targets_securable_type(
     policy: GrantPolicyConfig, sec_type: SecurableType
 ) -> bool:

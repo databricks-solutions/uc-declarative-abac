@@ -31,6 +31,7 @@ from abac.resources.securables import (
     Function,
     RlsMappingRule,
     compute_securable_diff,
+    render_filter_rule,
     render_filter_rules,
 )
 from abac.types import (
@@ -517,6 +518,38 @@ def test_securable_resolver_raises_when_principal_unresolved():
 
     with pytest.raises(OrchestratorError):
         render_filter_rules(rules)
+
+
+# ---------------------------------------------------------------------------
+# render_filter_rule
+# ---------------------------------------------------------------------------
+
+
+def test_securable_resolver_render_filter_rule_renders_rls_mapping_rule_as_in_function_body():
+    """A single rls_mapping rule renders as it does inside a function body: the same
+    text as rendering it as the only all_of rule, and the exact region SQL."""
+    rule = _region_rule()
+
+    assert render_filter_rule(rule) == render_filter_rules(FilterRules(all_of=(rule,)))
+    assert render_filter_rule(rule) == _REGION_RULE_SQL
+
+
+def test_securable_resolver_render_filter_rule_renders_condition_rule():
+    """A condition rule renders its stripped condition in parentheses, matching the
+    same rule rendered as the only all_of rule."""
+    rule = ConditionRule("  amount < 10000\n")
+
+    assert render_filter_rule(rule) == "(amount < 10000)"
+    assert render_filter_rule(rule) == render_filter_rules(FilterRules(all_of=(rule,)))
+
+
+def test_securable_resolver_render_filter_rule_raises_for_unresolved_principal():
+    """Rendering a rule whose principal is unresolved raises OrchestratorError."""
+    unresolved = Principal(principal_type=PrincipalType.UNKNOWN, name="ghost")
+    rule = _rls((("'AMER'", (unresolved,)),))
+
+    with pytest.raises(OrchestratorError):
+        render_filter_rule(rule)
 
 
 def _change_logger() -> ChangeLogger:

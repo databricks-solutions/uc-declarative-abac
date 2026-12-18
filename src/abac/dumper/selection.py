@@ -40,8 +40,9 @@ def build_fetch_options(table_specs: tuple[TableSpec, ...]) -> FetchOptions:
     """Return source controls for the selected tables and shared metadata.
 
     Tag assigners need the governed-tag inventory even when its output table is
-    omitted. Group members, group assumers, domain owners and principal-valued
-    rows need the principal inventory. Function rules need deployed functions;
+    omitted. Group members, group assumers, domain owners, function rules (to
+    resolve mapped principals) and principal-valued rows need the principal
+    inventory. Function rules need deployed functions;
     privilege attribution needs the securable inventory. Tag assignments are
     fetched only when securable_tags is selected; omitting them can leave
     tag-based privilege attribution unavailable.
@@ -49,6 +50,7 @@ def build_fetch_options(table_specs: tuple[TableSpec, ...]) -> FetchOptions:
     names = frozenset(spec.name for spec in table_specs)
     principal_tables = {
         "securables",
+        "function_rules",
         "securable_privileges",
         "abac_policies",
         "pseudo_policies",

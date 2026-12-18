@@ -784,8 +784,8 @@ def _fr_function(full_name: str, *parameter_names: str) -> Function:
 
 
 def test_dumper_tables_function_rules_columns_type():
-    """function_rules: rule_position is INT, rls_mapping is MAP<STRING, ARRAY<STRING>>,
-    every other column STRING."""
+    """function_rules: rule_position is INT, rls_mapping and rls_mapping_ids are
+    MAP<STRING, ARRAY<STRING>>, every other column STRING."""
     spec = _spec("function_rules")
     types = {col.name: col.sql_type for col in spec.columns}
     assert list(types) == [
@@ -798,16 +798,18 @@ def test_dumper_tables_function_rules_columns_type():
         "rule_grouping",
         "condition",
         "rls_mapping",
+        "rls_mapping_ids",
         "parameter",
         "operator",
         "identity",
     ]
     assert types["rule_position"] == "INT"
     assert types["rls_mapping"] == "MAP<STRING, ARRAY<STRING>>"
+    assert types["rls_mapping_ids"] == "MAP<STRING, ARRAY<STRING>>"
     assert all(
         t == "STRING"
         for name, t in types.items()
-        if name not in ("rule_position", "rls_mapping")
+        if name not in ("rule_position", "rls_mapping", "rls_mapping_ids")
     )
 
 
@@ -949,7 +951,9 @@ def test_dumper_tables_function_rules_rls_mapping_rule_sets_mapping_parameter_op
     tmp_yaml_dir,
 ):
     """function_rules: an rls_mapping rule is RLS_MAPPING with its mapping (principal
-    names in order), parameter, operator and identity, and no condition."""
+    names in order), parameter, operator and identity. Its condition stays None here
+    because none of its principals are in state.principals, so the predicate cannot
+    be rendered (see the rls_mapping_rule_condition tests for the rendered case)."""
     config = _fr_config(
         tmp_yaml_dir,
         {
@@ -1224,6 +1228,305 @@ def test_dumper_tables_function_rules_joins_to_securables_on_name_columns(
         (r["catalog_name"], r["schema_name"], r["function_name"]) for r in rule_rows
     } == securable_keys
     assert securable_keys == {("main_cat", "sch", "fn_filter")}
+
+
+def _fr_principal(
+    name: str,
+    principal_type: PrincipalType = PrincipalType.GROUP,
+    internal_id: str | None = None,
+    identifier: str | None = None,
+) -> Principal:
+    """A resolved principal, keyed in state by its display name."""
+    return Principal(
+        principal_type,
+        identifier=identifier or name,
+        name=name,
+        internal_id=internal_id,
+    )
+
+
+def test_dumper_tables_function_rules_rls_mapping_ids_aligned_with_mapping(
+    tmp_yaml_dir,
+):
+    """function_rules: rls_mapping_ids has the same keys in the same order as
+    rls_mapping, each value holding the internal ids of its principals in order."""
+    config = _fr_config(
+        tmp_yaml_dir,
+        {
+            "name": "fn_filter",
+            "parameters": _FR_REGION_PARAMS,
+            "match_rules": [
+                {
+                    "rls_mapping": {
+                        "AMER": ["amer_readers", "amer_admins"],
+                        "*": "alice@example.com",
+                    },
+                },
+            ],
+        },
+    )
+    state = _state(
+        securables=frozenset([_fr_function("cat.sch.fn_filter", "region")]),
+        principals={
+            "amer_readers": _fr_principal("amer_readers", internal_id="g-1"),
+            "amer_admins": _fr_principal("amer_admins", internal_id="g-2"),
+            "alice@example.com": _fr_principal(
+                "alice@example.com",
+                PrincipalType.USER,
+                internal_id="u-1",
+            ),
+        },
+    )
+    (row,) = _rows("function_rules", state, config=config)
+
+    assert row["rls_mapping_ids"] == {
+        "AMER": ("g-1", "g-2"),
+        "*": ("u-1",),
+    }
+    assert list(row["rls_mapping_ids"]) == list(row["rls_mapping"])
+    assert all(
+        len(ids) == len(row["rls_mapping"][key])
+        for key, ids in row["rls_mapping_ids"].items()
+    )
+
+
+def test_dumper_tables_function_rules_rls_mapping_ids_none_for_unresolvable_or_idless_principal(
+    tmp_yaml_dir,
+):
+    """function_rules: a principal missing from state, or resolved without an
+    internal_id, gives a None element in rls_mapping_ids, in its own position."""
+    config = _fr_config(
+        tmp_yaml_dir,
+        {
+            "name": "fn_filter",
+            "parameters": _FR_REGION_PARAMS,
+            "match_rules": [
+                {
+                    "rls_mapping": {
+                        "AMER": ["amer_readers", "ghost-group"],
+                        "EMEA": "emea_readers",
+                    },
+                },
+            ],
+        },
+    )
+    state = _state(
+        securables=frozenset([_fr_function("cat.sch.fn_filter", "region")]),
+        principals={
+            "amer_readers": _fr_principal("amer_readers", internal_id="g-1"),
+            "emea_readers": _fr_principal("emea_readers", internal_id=None),
+        },
+    )
+    (row,) = _rows("function_rules", state, config=config)
+
+    assert row["rls_mapping_ids"] == {
+        "AMER": ("g-1", None),
+        "EMEA": (None,),
+    }
+
+
+def test_dumper_tables_function_rules_rls_mapping_ids_none_for_condition_rule(
+    tmp_yaml_dir,
+):
+    """function_rules: a FILTER_CONDITION rule has rls_mapping_ids None, while an
+    RLS_MAPPING rule in the same function carries its principal ids."""
+    config = _fr_config(
+        tmp_yaml_dir,
+        {
+            "name": "fn_filter",
+            "parameters": _FR_REGION_PARAMS,
+            "match_rules": [
+                {"condition": "region <> 'RESTRICTED'"},
+                {"rls_mapping": {"AMER": "amer_readers"}},
+            ],
+        },
+    )
+    state = _state(
+        securables=frozenset([_fr_function("cat.sch.fn_filter", "region")]),
+        principals={"amer_readers": _fr_principal("amer_readers", internal_id="g-1")},
+    )
+    condition_row, mapping_row = _rows("function_rules", state, config=config)
+
+    assert condition_row["rule_type"] == "FILTER_CONDITION"
+    assert condition_row["rls_mapping_ids"] is None
+    assert mapping_row["rule_type"] == "RLS_MAPPING"
+    assert mapping_row["rls_mapping_ids"] == {"AMER": ("g-1",)}
+
+
+def test_dumper_tables_function_rules_rls_mapping_rule_condition_is_rendered_sql(
+    tmp_yaml_dir,
+):
+    """function_rules: an RLS_MAPPING rule's condition is the predicate its function
+    body holds, with default identities (a group checks membership or session_user,
+    a user checks session_user) and the wildcard entry's bare identity check."""
+    config = _fr_config(
+        tmp_yaml_dir,
+        {
+            "name": "fn_filter",
+            "parameters": _FR_REGION_PARAMS,
+            "match_rules": [
+                {
+                    "rls_mapping": {
+                        "AMER": "amer_readers",
+                        "*": "alice@example.com",
+                    },
+                },
+            ],
+        },
+    )
+    state = _state(
+        securables=frozenset([_fr_function("cat.sch.fn_filter", "region")]),
+        principals={
+            "amer_readers": _fr_principal("amer_readers", internal_id="g-1"),
+            "alice@example.com": _fr_principal(
+                "alice@example.com",
+                PrincipalType.USER,
+                internal_id="u-1",
+            ),
+        },
+    )
+    (row,) = _rows("function_rules", state, config=config)
+
+    # tmp_yaml_dir writes sorted keys, so the '*' entry comes first in config order.
+    assert row["condition"] == (
+        "(\n"
+        "  session_user() = 'alice@example.com'\n"
+        "  OR (region = 'AMER' AND (is_account_group_member('amer_readers') "
+        "OR session_user() = 'amer_readers'))\n"
+        ")"
+    )
+
+
+def test_dumper_tables_function_rules_rls_mapping_rule_condition_uses_identity_and_identifier(
+    tmp_yaml_dir,
+):
+    """function_rules: the condition checks each principal by its canonical identifier
+    (a service principal's application id, not its display name) with the rule's
+    explicit identity when set, else the default for its principal type."""
+    config = _fr_config(
+        tmp_yaml_dir,
+        {
+            "name": "fn_filter",
+            "parameters": _FR_REGION_PARAMS,
+            "match_rules": [
+                {"rls_mapping": {"SP": "my-sp"}},
+                {
+                    "identity": "current_user",
+                    "rls_mapping": {"USR": "bob@example.com"},
+                },
+                {
+                    "identity": "is_account_group_member",
+                    "rls_mapping": {"GRP": "admins"},
+                },
+            ],
+        },
+    )
+    state = _state(
+        securables=frozenset([_fr_function("cat.sch.fn_filter", "region")]),
+        principals={
+            "my-sp": _fr_principal(
+                "my-sp",
+                PrincipalType.SERVICE_PRINCIPAL,
+                internal_id="s-1",
+                identifier="app-uuid-1",
+            ),
+            "bob@example.com": _fr_principal(
+                "bob@example.com",
+                PrincipalType.USER,
+                internal_id="u-1",
+            ),
+            "admins": _fr_principal("admins", internal_id="g-1"),
+        },
+    )
+    sp_row, user_row, group_row = _rows("function_rules", state, config=config)
+
+    assert sp_row["condition"] == (
+        "(\n  (region = 'SP' AND session_user() = 'app-uuid-1')\n)"
+    )
+    assert user_row["condition"] == (
+        "(\n  (region = 'USR' AND current_user() = 'bob@example.com')\n)"
+    )
+    assert group_row["condition"] == (
+        "(\n  (region = 'GRP' AND is_account_group_member('admins'))\n)"
+    )
+
+
+def test_dumper_tables_function_rules_rls_mapping_rule_condition_typed_literal():
+    """function_rules: a non-string parameter key renders as a typed SQL literal, so an
+    INT key 42 compares as 42 rather than '42'."""
+    config = ResourcesConfig.model_validate(
+        {
+            "catalogs": {
+                "cat": {
+                    "name": "cat",
+                    "schemas": [
+                        {
+                            "name": "sch",
+                            "functions": [
+                                {
+                                    "name": "fn_filter",
+                                    "parameters": [{"name": "n", "type": "int"}],
+                                    "match_rules": [
+                                        {
+                                            "parameter": "n",
+                                            "rls_mapping": {42: "int_readers"},
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            },
+        }
+    )
+    state = _state(
+        securables=frozenset([_fr_function("cat.sch.fn_filter", "n")]),
+        principals={"int_readers": _fr_principal("int_readers", internal_id="g-1")},
+    )
+    (row,) = _rows("function_rules", state, config=config)
+
+    assert row["condition"] == (
+        "(\n"
+        "  (n = 42 AND (is_account_group_member('int_readers') "
+        "OR session_user() = 'int_readers'))\n"
+        ")"
+    )
+
+
+def test_dumper_tables_function_rules_rls_mapping_rule_condition_none_when_principal_unresolvable(
+    tmp_yaml_dir,
+):
+    """function_rules: when any principal of an RLS_MAPPING rule is missing from state,
+    condition is None, while the rest of the row (mapping, and ids with None for the
+    unknown principal) is still populated."""
+    config = _fr_config(
+        tmp_yaml_dir,
+        {
+            "name": "fn_filter",
+            "parameters": _FR_REGION_PARAMS,
+            "match_rules": [
+                {
+                    "rls_mapping": {
+                        "AMER": "amer_readers",
+                        "*": "ghost-user@example.com",
+                    },
+                },
+            ],
+        },
+    )
+    state = _state(
+        securables=frozenset([_fr_function("cat.sch.fn_filter", "region")]),
+        principals={"amer_readers": _fr_principal("amer_readers", internal_id="g-1")},
+    )
+    (row,) = _rows("function_rules", state, config=config)
+
+    assert row["condition"] is None
+    assert row["rls_mapping"] == {
+        "AMER": ("amer_readers",),
+        "*": ("ghost-user@example.com",),
+    }
+    assert row["rls_mapping_ids"] == {"AMER": ("g-1",), "*": (None,)}
 
 
 # --- securable_tags table tests ---
@@ -1752,7 +2055,9 @@ resources:
 
 
 def test_dumper_tables_pseudo_policies_privileges_rendered(tmp_path: Path):
-    """pseudo_policies: privileges rendered as uppercase with underscores to spaces."""
+    """pseudo_policies: privileges are the concrete system-table privileges the policy
+    can grant on a table. USE CATALOG is out of scope for a table, READ expands to
+    SELECT and is deduplicated against the declared SELECT, ALL PRIVILEGES is kept."""
     policy_file = tmp_path / "policies.yaml"
     policy_file.write_text(
         """
@@ -1775,7 +2080,78 @@ resources:
     state = _state(principals={"alice": user})
     rows = _rows("pseudo_policies", state, config=config)
     assert len(rows) == 1
-    assert rows[0]["privileges"] == ("SELECT", "USE CATALOG", "ALL PRIVILEGES", "READ")
+    assert rows[0]["privileges"] == ("SELECT", "ALL PRIVILEGES")
+
+
+def test_dumper_tables_pseudo_policies_privileges_resolved_from_abstractions(
+    tmp_path: Path,
+):
+    """pseudo_policies: a catalog-level READ abstraction expands to its concrete
+    privileges, sorted within the abstraction: EXECUTE, READ VOLUME, SELECT."""
+    policy_file = tmp_path / "policies.yaml"
+    policy_file.write_text(
+        """
+resources:
+  catalogs:
+    main:
+      policies:
+        - name: grant_read
+          type: grant
+          privileges: [read]
+          to: [alice]
+"""
+    )
+    config = load_config(tmp_path)
+    user = Principal(PrincipalType.USER, identifier="alice", name="alice")
+    state = _state(principals={"alice": user})
+    (row,) = _rows("pseudo_policies", state, config=config)
+    assert row["privileges"] == ("EXECUTE", "READ VOLUME", "SELECT")
+
+
+def test_dumper_tables_pseudo_policies_privileges_filtered_by_for_type(
+    tmp_path: Path,
+):
+    """pseudo_policies: when `for` is set, only privileges that apply to that securable
+    type are kept, so a READ abstraction for tables is SELECT alone. Without `for`, the
+    attached securable's descendants decide which privileges apply."""
+    policy_file = tmp_path / "policies.yaml"
+    policy_file.write_text(
+        """
+resources:
+  catalogs:
+    main:
+      schemas:
+        - name: public
+          policies:
+            - name: grant_schema_tables
+              type: grant
+              privileges: [read]
+              to: [alice]
+              for: table
+              has_tags:
+                pii: email
+      policies:
+        - name: grant_catalog_all
+          type: grant
+          privileges: [read]
+          to: [alice]
+        - name: grant_catalog_tables
+          type: grant
+          privileges: [read]
+          to: [alice]
+          for: table
+"""
+    )
+    config = load_config(tmp_path)
+    user = Principal(PrincipalType.USER, identifier="alice", name="alice")
+    state = _state(principals={"alice": user})
+    rows = _rows("pseudo_policies", state, config=config)
+    privileges_by_name = {r["policy_name"]: r["privileges"] for r in rows}
+    assert privileges_by_name == {
+        "grant_schema_tables": ("SELECT",),
+        "grant_catalog_all": ("EXECUTE", "READ VOLUME", "SELECT"),
+        "grant_catalog_tables": ("SELECT",),
+    }
 
 
 def test_dumper_tables_pseudo_policies_when_condition_rendered(tmp_path: Path):

@@ -77,7 +77,7 @@ def test_dumper_selection_allows_exclusions_to_remove_the_entire_selection():
     ("table", "enabled"),
     [
         ("securables", {"securables", "principals"}),
-        ("function_rules", {"securables"}),
+        ("function_rules", {"securables", "principals"}),
         ("securable_tags", {"tags"}),
         ("securable_privileges", {"privileges", "securables", "principals"}),
         ("abac_policies", {"policies", "principals"}),
@@ -101,6 +101,16 @@ def test_dumper_selection_enables_only_required_sources_for_a_table(table, enabl
     assert {
         field.name for field in fields(options) if getattr(options, field.name)
     } == enabled
+
+
+def test_dumper_selection_function_rules_requires_principals():
+    """function_rules resolves rule principals to internal ids, so selecting it
+    requests the principal inventory."""
+    specs = tuple(spec for spec in TABLE_SPECS if spec.name == "function_rules")
+
+    options = build_fetch_options(specs)
+
+    assert options.principals is True
 
 
 def test_dumper_selection_disables_all_sources_for_no_tables():

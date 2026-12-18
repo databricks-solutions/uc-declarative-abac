@@ -247,10 +247,14 @@ def _compile_rls_rule(
     )
 
 
-def _compile_filter_rule(
+def compile_filter_rule(
     rule: FilterRuleConfig, parameter_types: dict[str, str]
 ) -> FilterRule:
-    """Build the state rule for a condition or rls_mapping rule config."""
+    """Build the state rule for one condition or rls_mapping rule config.
+
+    ``parameter_types`` maps the function's parameter names to their data types. An
+    rls_mapping rule's principals are unresolved; resolve them before rendering.
+    """
     if isinstance(rule, ConditionRuleConfig):
         return ConditionRule(condition=rule.condition)
     return _compile_rls_rule(rule, parameter_types)
@@ -262,10 +266,10 @@ def _compile_filter_rules(func: FunctionConfig) -> FilterRules:
     parameter_types = {p.name: p.data_type for p in func.parameters or []}
     return FilterRules(
         all_of=tuple(
-            _compile_filter_rule(r, parameter_types) for r in func.match_rules or []
+            compile_filter_rule(r, parameter_types) for r in func.match_rules or []
         ),
         any_of=tuple(
-            _compile_filter_rule(r, parameter_types)
+            compile_filter_rule(r, parameter_types)
             for r in func.match_any_of_rules or []
         ),
     )

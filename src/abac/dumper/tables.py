@@ -36,6 +36,7 @@ or ``*_ids`` companion column holding internal ids.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
@@ -55,18 +56,27 @@ from abac.resources.domains import Domain
 from abac.resources.governed_tags import GovernedTag, collect_referenced_tag_keys
 from abac.resources.policies import Policy, render_tag_when_condition
 from abac.resources.principals import Group, Principal
-from abac.resources.privileges import SecurablePrivilege, is_active_grant_policy
+from abac.resources.privileges import (
+    SecurablePrivilege,
+    is_active_grant_policy,
+    resolve_grant_policy_privileges,
+)
 from abac.resources.securables import (
     Column,
     Function,
+    RlsMappingRule,
     Securable,
     SecurableAttributes,
     Table,
+    compile_filter_rule,
+    render_filter_rule,
 )
 from abac.types import PolicyType, PrincipalType, SecurableType
 from abac.utils import is_account_users_group
 
-RowValue = str | int | bool | tuple[str | None, ...] | dict[str, tuple[str, ...]] | None
+RowValue = (
+    str | int | bool | tuple[str | None, ...] | dict[str, tuple[str | None, ...]] | None
+)
 Row = dict[str, RowValue]
 
 _REPLACED_NOTE = "Fully replaced whenever selected by abac dump."
@@ -286,24 +296,71 @@ def _rls_key_text(key: str | bool | float | date) -> str:
     return str(key)
 
 
-def _rule_shape_fields(rule: ConditionRuleConfig | RlsMappingRuleConfig) -> Row:
+def _rls_mapping_ids(
+    rule: RlsMappingRuleConfig, principals: dict[str, Principal]
+) -> dict[str, tuple[str | None, ...]]:
+    """The ``rls_mapping`` with each principal name replaced by its internal id
+    (None when the name is unknown or has no internal id), keys and order kept."""
+    return {
+        _rls_key_text(key): tuple(
+            p.internal_id if (p := principals.get(name)) else None for name in names
+        )
+        for key, names in rule.rls_mapping.items()
+    }
+
+
+def _resolve_rls_rule(
+    rule: RlsMappingRule, principals: dict[str, Principal]
+) -> RlsMappingRule | None:
+    """``rule`` with every principal replaced by its resolved form from
+    ``principals`` (keyed by display name), or None if any name is unknown."""
+    entries = tuple(
+        (literal, tuple(principals.get(p.name) for p in entry_principals))
+        for literal, entry_principals in rule.entries
+    )
+    if any(None in resolved for _, resolved in entries):
+        return None
+    return dataclasses.replace(rule, entries=entries)
+
+
+def _rendered_rls_condition(
+    rule: RlsMappingRuleConfig,
+    parameter_types: dict[str, str],
+    principals: dict[str, Principal],
+) -> str | None:
+    """The SQL predicate ``rule`` renders to in its function body, or None when a
+    mapped principal can't be resolved (its identifier and type are needed)."""
+    compiled = compile_filter_rule(rule, parameter_types)
+    assert isinstance(compiled, RlsMappingRule)  # an rls_mapping config compiles so
+    resolved = _resolve_rls_rule(compiled, principals)
+    return render_filter_rule(resolved) if resolved else None
+
+
+def _rule_shape_fields(
+    rule: ConditionRuleConfig | RlsMappingRuleConfig,
+    parameter_types: dict[str, str],
+    principals: dict[str, Principal],
+) -> Row:
     """The rule-shape columns: ``condition`` for a condition rule, otherwise the RLS
-    mapping columns, with the other shape's columns NULL."""
+    mapping columns plus the rendered ``condition``, with the other shape's columns
+    NULL. ``principals`` (keyed by display name) resolves the mapped principals."""
     if isinstance(rule, ConditionRuleConfig):
         return {
             "rule_type": "FILTER_CONDITION",
             "condition": rule.condition,
             "rls_mapping": None,
+            "rls_mapping_ids": None,
             "parameter": None,
             "operator": None,
             "identity": None,
         }
     return {
         "rule_type": "RLS_MAPPING",
-        "condition": None,
+        "condition": _rendered_rls_condition(rule, parameter_types, principals),
         "rls_mapping": {
             _rls_key_text(k): tuple(v) for k, v in rule.rls_mapping.items()
         },
+        "rls_mapping_ids": _rls_mapping_ids(rule, principals),
         "parameter": rule.parameter,
         "operator": rule.operator,
         "identity": rule.identity,
@@ -315,11 +372,13 @@ def _function_rule_row(
     rule: ConditionRuleConfig | RlsMappingRuleConfig,
     rule_position: int,
     rule_grouping: str,
+    principals: dict[str, Principal],
     context: DumpContext,
 ) -> Row:
     """One function_rules row. ``rule_position`` is the rule's 1-based position within
     its function. ``config_file_path`` is the file defining the rule, falling back to
     the function's config file when the rule carries no path."""
+    parameter_types = {p.name: p.data_type for p in function.parameters or ()}
     catalog_name, schema_name, _, function_name = split_securable_name(
         SecurableType.FUNCTION, function.full_name
     )
@@ -335,11 +394,13 @@ def _function_rule_row(
         "function_name": function_name,
         "rule_position": rule_position,
         "rule_grouping": rule_grouping,
-        **_rule_shape_fields(rule),
+        **_rule_shape_fields(rule, parameter_types, principals),
     }
 
 
-def _function_rule_rows(function: FunctionConfig, context: DumpContext) -> list[Row]:
+def _function_rule_rows(
+    function: FunctionConfig, principals: dict[str, Principal], context: DumpContext
+) -> list[Row]:
     """A function's rule rows: ``match_rules`` (AND) then ``match_any_of_rules`` (OR),
     each in config order, numbered by 1-based position across both groups."""
     grouped = [
@@ -347,7 +408,7 @@ def _function_rule_rows(function: FunctionConfig, context: DumpContext) -> list[
         *(("OR", rule) for rule in function.match_any_of_rules or ()),
     ]
     return [
-        _function_rule_row(function, rule, position, grouping, context)
+        _function_rule_row(function, rule, position, grouping, principals, context)
         for position, (grouping, rule) in enumerate(grouped, start=1)
     ]
 
@@ -371,7 +432,9 @@ def _function_rules_rows(state: ActualState, context: DumpContext) -> list[Row]:
     return [
         row
         for name in names
-        for row in _function_rule_rows(context.filter_rule_functions[name], context)
+        for row in _function_rule_rows(
+            context.filter_rule_functions[name], state.principals, context
+        )
     ]
 
 
@@ -562,7 +625,9 @@ def _pseudo_policy_row(
         "for_securable_type": policy.for_securable_type.value
         if policy.for_securable_type
         else None,
-        "privileges": tuple(_privilege_name(p.value) for p in policy.privileges),
+        "privileges": tuple(
+            _privilege_name(p.value) for p in resolve_grant_policy_privileges(policy)
+        ),
         "when_condition": render_tag_when_condition(
             policy.has_tags, policy.has_any_of_tags
         ),
@@ -844,8 +909,9 @@ _POLICY_COLUMNS: tuple[ColumnSpec, ...] = (
     ColumnSpec(
         "privileges",
         "ARRAY<STRING>",
-        "Privileges granted, as declared, e.g. SELECT, USE CATALOG, or READ. NULL for "
-        "row filters and column masks.",
+        "Concrete privileges granted, e.g. SELECT or USE CATALOG: abstractions such "
+        "as READ are expanded, keeping only the privileges the policy can grant on "
+        "the securables it applies to. NULL for row filters and column masks.",
     ),
     ColumnSpec(
         "when_condition",
@@ -990,7 +1056,10 @@ TABLE_SPECS: tuple[TableSpec, ...] = (
             ColumnSpec(
                 "condition",
                 "STRING",
-                "The boolean SQL condition. NULL for RLS_MAPPING rules.",
+                "The boolean SQL condition: the rule's own condition for a "
+                "FILTER_CONDITION rule, or the predicate an RLS_MAPPING rule renders "
+                "to in the function body. NULL for an RLS_MAPPING rule whose "
+                "principals can't all be resolved.",
             ),
             ColumnSpec(
                 "rls_mapping",
@@ -998,6 +1067,14 @@ TABLE_SPECS: tuple[TableSpec, ...] = (
                 "Parameter value (as text; '*' matches every row) to the principals, by "
                 "config display name, allowed to see rows holding it. NULL for "
                 "FILTER_CONDITION rules.",
+            ),
+            ColumnSpec(
+                "rls_mapping_ids",
+                "MAP<STRING, ARRAY<STRING>>",
+                "Internal IDs of the principals in rls_mapping, under the same keys and "
+                "in the same order (NULL where unknown); join to "
+                "principals.principal_id. NULL for FILTER_CONDITION rules. "
+                f"{_EXTENSION_NOTE}",
             ),
             ColumnSpec(
                 "parameter",

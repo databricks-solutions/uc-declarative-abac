@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from abac.configs import GrantPolicyConfig, ResourcesConfig
+from abac.configs import GrantPolicyConfig, ResourcesConfig, iter_policy_configs
 from abac.errors import UngovernedTagError
 from abac.logger import ChangeLogger
 from abac.resources.principals import Principal
@@ -11,6 +11,7 @@ from abac.resources.privileges import (
     compile_desired_privileges,
     is_active_grant_policy,
     match_grant_policy_privileges,
+    resolve_grant_policy_privileges,
 )
 from abac.resources.tags import SecurableTag
 from abac.types import (
@@ -3706,3 +3707,135 @@ def test_privilege_compiler_pairs_only_attached_privileges_in_match_grant_policy
 
     assert len(result) == 1
     assert result[0][1] == {_priv(_T.CATALOG, "cat", PrivilegeType.MANAGE)}
+
+
+# ---------------------------------------------------------------------------
+# Resolving the concrete privileges a grant policy can grant
+# ---------------------------------------------------------------------------
+
+
+def _resolve_policy_config(attachment: str, policy: dict) -> ResourcesConfig:
+    """Attach ``policy`` at the given level of a minimal catalog/schema tree."""
+    schema = {"name": "s1"}
+    if attachment == "catalog":
+        cat = {"policies": [policy]}
+    elif attachment == "schema":
+        cat = {"schemas": [{**schema, "policies": [policy]}]}
+    elif attachment == "table":
+        cat = {
+            "schemas": [{**schema, "tables": [{"name": "t1", "policies": [policy]}]}]
+        }
+    elif attachment == "volume":
+        cat = {
+            "schemas": [{**schema, "volumes": [{"name": "v1", "policies": [policy]}]}]
+        }
+    else:
+        raise ValueError(attachment)
+    return ResourcesConfig.model_validate({"catalogs": {"cat": cat}})
+
+
+def _resolve(attachment: str, policy: dict) -> tuple[PrivilegeType, ...]:
+    config = _resolve_policy_config(attachment, policy)
+    policies = list(iter_policy_configs(config))
+    assert len(policies) == 1
+    grant_policy = policies[0]
+    assert isinstance(grant_policy, GrantPolicyConfig)
+    return resolve_grant_policy_privileges(grant_policy)
+
+
+def test_privilege_compiler_resolve_grant_policy_privileges_expands_abstraction_to_concrete_privileges():
+    result = _resolve(
+        "catalog",
+        {"name": "g", "type": "grant", "privileges": ["read"], "to": ["team"]},
+    )
+
+    assert result == (
+        PrivilegeType.EXECUTE,
+        PrivilegeType.READ_VOLUME,
+        PrivilegeType.SELECT,
+    )
+
+
+def test_privilege_compiler_resolve_grant_policy_privileges_drops_privileges_inapplicable_to_for_type():
+    result = _resolve(
+        "schema",
+        {
+            "name": "g",
+            "type": "grant",
+            "privileges": ["read"],
+            "to": ["team"],
+            "for": "table",
+            "has_tags": {"sales": None},
+        },
+    )
+
+    assert result == (PrivilegeType.SELECT,)
+
+
+def test_privilege_compiler_resolve_grant_policy_privileges_keeps_use_catalog_only_when_attached_to_catalog():
+    use_policy = {"name": "g", "type": "grant", "privileges": ["use"], "to": ["team"]}
+
+    catalog_result = _resolve("catalog", use_policy)
+    schema_result = _resolve("schema", use_policy)
+
+    assert catalog_result == (PrivilegeType.USE_CATALOG, PrivilegeType.USE_SCHEMA)
+    assert schema_result == (PrivilegeType.USE_SCHEMA,)
+
+
+def test_privilege_compiler_resolve_grant_policy_privileges_drops_out_of_scope_use_privileges_for_table_attachment():
+    result = _resolve(
+        "table",
+        {
+            "name": "g",
+            "type": "grant",
+            "privileges": ["use", "select"],
+            "to": ["team"],
+        },
+    )
+
+    assert result == (PrivilegeType.SELECT,)
+
+
+def test_privilege_compiler_resolve_grant_policy_privileges_uses_attachment_and_descendants_when_for_unset():
+    table_result = _resolve(
+        "table", {"name": "g", "type": "grant", "privileges": ["read"], "to": ["team"]}
+    )
+    volume_result = _resolve(
+        "volume", {"name": "g", "type": "grant", "privileges": ["read"], "to": ["team"]}
+    )
+
+    assert table_result == (PrivilegeType.SELECT,)
+    assert volume_result == (PrivilegeType.READ_VOLUME,)
+
+
+def test_privilege_compiler_resolve_grant_policy_privileges_preserves_declared_order_and_deduplicates():
+    result = _resolve(
+        "catalog",
+        {
+            "name": "g",
+            "type": "grant",
+            "privileges": ["select", "read", "use_catalog"],
+            "to": ["team"],
+        },
+    )
+
+    assert result == (
+        PrivilegeType.SELECT,
+        PrivilegeType.EXECUTE,
+        PrivilegeType.READ_VOLUME,
+        PrivilegeType.USE_CATALOG,
+    )
+
+
+def test_privilege_compiler_resolve_grant_policy_privileges_keeps_concrete_universal_privileges():
+    result = _resolve(
+        "table",
+        {
+            "name": "g",
+            "type": "grant",
+            "privileges": ["all_privileges", "manage"],
+            "to": ["team"],
+        },
+    )
+
+    assert result == (PrivilegeType.ALL_PRIVILEGES, PrivilegeType.MANAGE)

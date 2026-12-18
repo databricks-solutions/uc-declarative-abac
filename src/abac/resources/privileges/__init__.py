@@ -4,6 +4,7 @@ from abac.resources.privileges.compiler import (
     compile_desired_privileges,
     is_active_grant_policy,
     match_grant_policy_privileges,
+    resolve_grant_policy_privileges,
 )
 from abac.resources.privileges.differ import compute_privilege_diff
 from abac.resources.privileges.executor import execute_privilege_diff
@@ -22,4 +23,5 @@ __all__ = [
     "execute_privilege_diff",
     "is_active_grant_policy",
     "match_grant_policy_privileges",
+    "resolve_grant_policy_privileges",
 ]
