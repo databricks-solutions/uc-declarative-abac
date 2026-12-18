@@ -14,7 +14,7 @@ The `privileges` field lists the Unity Catalog privileges to assign. You can use
 
 These are valid UC privilege names:
 
-`select`, `modify`, `create_table`, `create_schema`, `create_function`, `create_volume`, `use_catalog`, `use_schema`, `read_volume`, `write_volume`, `execute`, `refresh`, `create_materialized_view`, `create_model`, `create_model_version`, `create_feature`, `read_feature`, `browse`, `read_metadata`, `all_privileges`, `external_use_schema`, `manage`
+`select`, `modify`, `create_table`, `create_schema`, `create_function`, `create_volume`, `use_catalog`, `use_schema`, `read_volume`, `write_volume`, `execute`, `refresh`, `create_materialized_view`, `create_model`, `create_model_version`, `create_feature`, `read_feature`, `create_service`, `browse`, `read_metadata`, `all_privileges`, `external_use_schema`, `manage`
 
 ### Privilege abstractions
 
@@ -27,16 +27,20 @@ Four abstractions expand to fixed sets of concrete privileges:
 * - Abstraction
   - Expands to
 * - `read`
-  - `select`, `read_volume`, `execute`
+  - `select`, `read_volume`, `execute`, `read_feature`
 * - `write`
   - `modify`, `write_volume`, `refresh`
 * - `use`
   - `use_catalog`, `use_schema`
 * - `create`
-  - `create_table`, `create_schema`, `create_function`, `create_volume`, `create_materialized_view`, `create_model`, `create_model_version`
+  - `create_table`, `create_schema`, `create_function`, `create_volume`, `create_materialized_view`, `create_model`, `create_model_version`, `create_feature`, `create_service`
 ```
 
-Abstractions and concrete privileges can be mixed in the same list. Expansion is flat (not aware of the securable type). Each expanded privilege then flows through a compatibility filter based on the securable type; for example, `read` on a table-matched policy emits only `SELECT`, because the volume-specific and function-specific entries don't apply to tables. The `use_catalog`/`use_schema` cascade below applies to expanded privileges too.
+```{note}
+The abstractions will be extended in future releases to include newly GA privileges only. Secret privileges (`read_secret`, `write_secret`, and `create_secret`) will never be added to an abstraction, for security reasons; they must always be granted explicitly.
+```
+
+Abstractions and concrete privileges can be mixed in the same list. Expansion is flat (not aware of the securable type). Each expanded privilege then flows through a compatibility filter based on the securable type; for example, `read` on a table-matched policy emits only `SELECT`, because the volume, function, and feature entries don't apply to tables. The `use_catalog`/`use_schema` cascade below applies to expanded privileges too.
 
 (grant-for-field)=
 

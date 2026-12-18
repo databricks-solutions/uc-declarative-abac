@@ -2345,8 +2345,9 @@ def test_privilege_compiler_accepts_tag_in_union_of_desired_and_actual_governed_
 
 def test_privilege_compiler_expands_read_abstraction_on_table_match():
     """A grant policy with privileges: ['read'] applied to a TABLE-tagged match
-    expands to {SELECT, READ_VOLUME, EXECUTE}, then the securable compatibility
-    filter drops READ_VOLUME and EXECUTE (invalid on TABLE), leaving only SELECT."""
+    expands to {SELECT, READ_VOLUME, EXECUTE, READ_FEATURE}, then the securable
+    compatibility filter drops READ_VOLUME, EXECUTE, and READ_FEATURE (invalid on
+    TABLE), leaving only SELECT."""
     config = ResourcesConfig.model_validate(
         {
             "catalogs": {
@@ -2394,8 +2395,8 @@ def test_privilege_compiler_expands_read_abstraction_on_table_match():
 
 def test_privilege_compiler_expands_read_abstraction_on_volume_match():
     """A grant policy with privileges: ['read'] applied to a VOLUME-tagged match
-    expands to {SELECT, READ_VOLUME, EXECUTE}; the VOLUME compatibility filter
-    drops SELECT and EXECUTE, leaving only READ_VOLUME."""
+    expands to {SELECT, READ_VOLUME, EXECUTE, READ_FEATURE}; the VOLUME compatibility
+    filter drops SELECT, EXECUTE, and READ_FEATURE, leaving only READ_VOLUME."""
     config = ResourcesConfig.model_validate(
         {
             "catalogs": {
@@ -2486,7 +2487,91 @@ def test_privilege_compiler_expands_read_abstraction_on_catalog_match():
             principal=Principal(principal_type=PrincipalType.UNKNOWN, name="team"),
             privilege_type=PrivilegeType.EXECUTE,
         ),
+        SecurablePrivilege(
+            securable_type=SecurableType.CATALOG,
+            securable_full_name="cat",
+            principal=Principal(principal_type=PrincipalType.UNKNOWN, name="team"),
+            privilege_type=PrivilegeType.READ_FEATURE,
+        ),
     }
+
+
+def test_privilege_compiler_expands_read_abstraction_to_read_feature_on_schema_match():
+    """A grant policy with privileges: ['read'] applied to a SCHEMA-tagged match
+    includes READ_FEATURE on the schema, since READ_FEATURE is valid on SCHEMA."""
+    config = ResourcesConfig.model_validate(
+        {
+            "catalogs": {
+                "cat": {
+                    "policies": [
+                        {
+                            "name": "g",
+                            "type": "grant",
+                            "privileges": ["read"],
+                            "to": ["team"],
+                            "has_tags": {"sales": None},
+                        }
+                    ],
+                }
+            }
+        }
+    )
+
+    desired_tags = {
+        SecurableTag(
+            securable_type=SecurableType.SCHEMA,
+            securable_full_name="cat.sales",
+            tag_name="sales",
+            tag_value="",
+        ),
+    }
+
+    result = _compile(config, desired_tags)
+
+    assert (
+        SecurablePrivilege(
+            securable_type=SecurableType.SCHEMA,
+            securable_full_name="cat.sales",
+            principal=Principal(principal_type=PrincipalType.UNKNOWN, name="team"),
+            privilege_type=PrivilegeType.READ_FEATURE,
+        )
+        in result
+    )
+
+
+def test_privilege_compiler_read_abstraction_omits_read_feature_on_table_match():
+    """A grant policy with privileges: ['read'] applied to a TABLE-tagged match
+    never emits READ_FEATURE, which is not valid on TABLE."""
+    config = ResourcesConfig.model_validate(
+        {
+            "catalogs": {
+                "cat": {
+                    "policies": [
+                        {
+                            "name": "g",
+                            "type": "grant",
+                            "privileges": ["read"],
+                            "to": ["team"],
+                            "has_tags": {"sales": None},
+                        }
+                    ],
+                }
+            }
+        }
+    )
+
+    desired_tags = {
+        SecurableTag(
+            securable_type=SecurableType.TABLE,
+            securable_full_name="cat.sales.orders",
+            tag_name="sales",
+            tag_value="",
+        ),
+    }
+
+    result = _compile(config, desired_tags)
+
+    assert not any(p.privilege_type == PrivilegeType.READ_FEATURE for p in result)
 
 
 def test_privilege_compiler_expands_write_abstraction_on_schema_match():
@@ -2733,7 +2818,7 @@ def test_privilege_compiler_expands_use_abstraction_dropped_by_scope_when_attach
 
 def test_privilege_compiler_expands_create_abstraction_on_catalog_match():
     """A grant policy with privileges: ['create'] applied to a CATALOG-tagged
-    match expands to all 8 CREATE_* privileges; all are valid on CATALOG."""
+    match expands to all 9 CREATE_* privileges; all are valid on CATALOG."""
     config = ResourcesConfig.model_validate(
         {
             "catalogs": {
@@ -2807,13 +2892,78 @@ def test_privilege_compiler_expands_create_abstraction_on_catalog_match():
             principal=principal,
             privilege_type=PrivilegeType.CREATE_MODEL_VERSION,
         ),
+        SecurablePrivilege(
+            securable_type=SecurableType.CATALOG,
+            securable_full_name="cat",
+            principal=principal,
+            privilege_type=PrivilegeType.CREATE_FEATURE,
+        ),
+        SecurablePrivilege(
+            securable_type=SecurableType.CATALOG,
+            securable_full_name="cat",
+            principal=principal,
+            privilege_type=PrivilegeType.CREATE_SERVICE,
+        ),
     }
+
+
+def test_privilege_compiler_expands_create_abstraction_to_feature_and_service_on_catalog_match():
+    """A grant policy with privileges: ['create'] applied to a CATALOG-tagged
+    match includes CREATE_FEATURE and CREATE_SERVICE on the catalog."""
+    config = ResourcesConfig.model_validate(
+        {
+            "catalogs": {
+                "cat": {
+                    "policies": [
+                        {
+                            "name": "g",
+                            "type": "grant",
+                            "privileges": ["create"],
+                            "to": ["team"],
+                            "has_tags": {"sales": None},
+                        }
+                    ],
+                }
+            }
+        }
+    )
+
+    desired_tags = {
+        SecurableTag(
+            securable_type=SecurableType.CATALOG,
+            securable_full_name="cat",
+            tag_name="sales",
+            tag_value="",
+        ),
+    }
+
+    result = _compile(config, desired_tags)
+
+    principal = Principal(principal_type=PrincipalType.UNKNOWN, name="team")
+    assert (
+        SecurablePrivilege(
+            securable_type=SecurableType.CATALOG,
+            securable_full_name="cat",
+            principal=principal,
+            privilege_type=PrivilegeType.CREATE_FEATURE,
+        )
+        in result
+    )
+    assert (
+        SecurablePrivilege(
+            securable_type=SecurableType.CATALOG,
+            securable_full_name="cat",
+            principal=principal,
+            privilege_type=PrivilegeType.CREATE_SERVICE,
+        )
+        in result
+    )
 
 
 def test_privilege_compiler_expands_create_abstraction_on_schema_match_drops_create_schema():
     """A grant policy with privileges: ['create'] applied to a SCHEMA-tagged
-    match expands to all 8 CREATE_* privileges; the SCHEMA compatibility filter
-    drops CREATE_SCHEMA (catalog-only), leaving 7 emitted privileges."""
+    match expands to all 9 CREATE_* privileges; the SCHEMA compatibility filter
+    drops CREATE_SCHEMA (catalog-only), leaving 8 emitted privileges."""
     config = ResourcesConfig.model_validate(
         {
             "catalogs": {
@@ -2880,6 +3030,18 @@ def test_privilege_compiler_expands_create_abstraction_on_schema_match_drops_cre
             securable_full_name="cat.sales",
             principal=principal,
             privilege_type=PrivilegeType.CREATE_MODEL_VERSION,
+        ),
+        SecurablePrivilege(
+            securable_type=SecurableType.SCHEMA,
+            securable_full_name="cat.sales",
+            principal=principal,
+            privilege_type=PrivilegeType.CREATE_FEATURE,
+        ),
+        SecurablePrivilege(
+            securable_type=SecurableType.SCHEMA,
+            securable_full_name="cat.sales",
+            principal=principal,
+            privilege_type=PrivilegeType.CREATE_SERVICE,
         ),
     }
 
@@ -3751,6 +3913,7 @@ def test_privilege_compiler_resolve_grant_policy_privileges_expands_abstraction_
 
     assert result == (
         PrivilegeType.EXECUTE,
+        PrivilegeType.READ_FEATURE,
         PrivilegeType.READ_VOLUME,
         PrivilegeType.SELECT,
     )
@@ -3822,6 +3985,7 @@ def test_privilege_compiler_resolve_grant_policy_privileges_preserves_declared_o
     assert result == (
         PrivilegeType.SELECT,
         PrivilegeType.EXECUTE,
+        PrivilegeType.READ_FEATURE,
         PrivilegeType.READ_VOLUME,
         PrivilegeType.USE_CATALOG,
     )

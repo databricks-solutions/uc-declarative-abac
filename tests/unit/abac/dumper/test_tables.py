@@ -2087,7 +2087,8 @@ def test_dumper_tables_pseudo_policies_privileges_resolved_from_abstractions(
     tmp_path: Path,
 ):
     """pseudo_policies: a catalog-level READ abstraction expands to its concrete
-    privileges, sorted within the abstraction: EXECUTE, READ VOLUME, SELECT."""
+    privileges, sorted within the abstraction: EXECUTE, READ FEATURE, READ VOLUME,
+    SELECT."""
     policy_file = tmp_path / "policies.yaml"
     policy_file.write_text(
         """
@@ -2105,7 +2106,7 @@ resources:
     user = Principal(PrincipalType.USER, identifier="alice", name="alice")
     state = _state(principals={"alice": user})
     (row,) = _rows("pseudo_policies", state, config=config)
-    assert row["privileges"] == ("EXECUTE", "READ VOLUME", "SELECT")
+    assert row["privileges"] == ("EXECUTE", "READ FEATURE", "READ VOLUME", "SELECT")
 
 
 def test_dumper_tables_pseudo_policies_privileges_filtered_by_for_type(
@@ -2149,7 +2150,7 @@ resources:
     privileges_by_name = {r["policy_name"]: r["privileges"] for r in rows}
     assert privileges_by_name == {
         "grant_schema_tables": ("SELECT",),
-        "grant_catalog_all": ("EXECUTE", "READ VOLUME", "SELECT"),
+        "grant_catalog_all": ("EXECUTE", "READ FEATURE", "READ VOLUME", "SELECT"),
         "grant_catalog_tables": ("SELECT",),
     }
 
