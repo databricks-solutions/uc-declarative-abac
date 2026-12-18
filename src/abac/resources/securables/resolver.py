@@ -3,7 +3,8 @@
 ``render_function_bodies`` is internal to the securables differ: it runs before the
 desired and actual functions are compared, so a filter-rule function's
 ``definition`` holds its rendered body by the time it is diffed against UC's
-``routine_definition``. ``render_filter_rules`` is the pure renderer it uses.
+``routine_definition``. ``render_filter_rules`` is the pure renderer it uses, and
+``render_filter_rule`` renders a single rule as it appears within that body.
 
 The rendered text is compared byte-for-byte with ``routine_definition`` to decide
 whether a function needs replacing, so the output format is frozen: changing it
@@ -156,6 +157,13 @@ def _wrap_group(rules: tuple[FilterRule, ...], joiner: str) -> str:
     if len(rules) == 1:
         return rendered
     return f"(\n{indent(rendered, _INDENT)}\n)"
+
+
+def render_filter_rule(rule: FilterRule) -> str:
+    """Render one condition or rls_mapping rule (whose principals must already be
+    resolved) exactly as it appears within a rendered function body. Raises
+    ``OrchestratorError`` if any principal is unresolved."""
+    return _render_rule(rule)
 
 
 def render_filter_rules(rules: FilterRules) -> str:
