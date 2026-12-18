@@ -9,6 +9,7 @@ from abac import ActualState
 from abac.configs import ResourcesConfig
 from abac.dumper import (
     TABLE_SPECS,
+    SqlStruct,
     build_dump_context,
     split_securable_name,
 )
@@ -1825,6 +1826,80 @@ def test_dumper_tables_abac_policies_privileges_always_none():
     assert rows[0]["privileges"] is None
 
 
+def test_dumper_tables_no_not_null_nested_in_complex_column_types():
+    """Delta rejects NOT NULL constraints nested within arrays or maps
+    (DELTA_NESTED_NOT_NULL_CONSTRAINT), so no dump column may declare one."""
+    offenders = [
+        f"{spec.name}.{col.name}"
+        for spec in TABLE_SPECS
+        for col in spec.columns
+        if col.sql_type.startswith(("ARRAY<", "MAP<")) and "NOT NULL" in col.sql_type
+    ]
+    assert offenders == []
+
+
+def test_dumper_tables_policy_columns_include_governed_tags_after_match_columns():
+    """abac_policies and pseudo_policies: governed_tags is an
+    ARRAY<STRUCT<tag_key, tag_value>> column placed directly after match_columns."""
+    for name in ("abac_policies", "pseudo_policies"):
+        spec = _spec(name)
+        col_names = [col.name for col in spec.columns]
+        match_idx = col_names.index("match_columns")
+        assert col_names[match_idx + 1] == "governed_tags", name
+        governed = spec.columns[match_idx + 1]
+        assert (
+            governed.sql_type == "ARRAY<STRUCT<tag_key: STRING, tag_value: STRING>>"
+        ), name
+
+
+def test_dumper_tables_abac_policies_governed_tags_from_state():
+    """abac_policies: governed_tags projects Policy.governed_tags as STRUCT rows in
+    the same order the Policy lists them, with a None tag_value kept as NULL."""
+    policy = Policy(
+        SecurableType.TABLE,
+        "c.s.t",
+        "mask_pii",
+        PolicyType.MASK,
+        "c.s.mask_func",
+        (),
+        (),
+        "has_tag('pii')",
+        (("email", "has_tag_value('sensitivity', 'high')"),),
+        "email",
+        (),
+        governed_tags=(("zone", "eu"), ("pii", None), ("sensitivity", "high")),
+    )
+    state = _state(policies=frozenset([policy]))
+    rows = _rows("abac_policies", state)
+    assert len(rows) == 1
+    assert rows[0]["governed_tags"] == (
+        SqlStruct(fields=(("tag_key", "zone"), ("tag_value", "eu"))),
+        SqlStruct(fields=(("tag_key", "pii"), ("tag_value", None))),
+        SqlStruct(fields=(("tag_key", "sensitivity"), ("tag_value", "high"))),
+    )
+
+
+def test_dumper_tables_abac_policies_governed_tags_empty_when_none():
+    """abac_policies: governed_tags is empty when the policy references no tags."""
+    policy = Policy(
+        SecurableType.TABLE,
+        "c.s.t",
+        "mask_pii",
+        PolicyType.MASK,
+        "c.s.mask_func",
+        (),
+        (),
+        None,
+        (),
+        "email",
+        (),
+    )
+    state = _state(policies=frozenset([policy]))
+    rows = _rows("abac_policies", state)
+    assert len(rows) == 1
+    assert rows[0]["governed_tags"] == ()
+
+
 # --- pseudo_policies table tests ---
 
 
@@ -2367,6 +2442,93 @@ resources:
     assert len(rows) == 1
     # config_file_path should be the table's file (where the policy is declared inline)
     assert rows[0]["config_file_path"] == table_file.as_posix()
+
+
+def test_dumper_tables_pseudo_policies_governed_tags_from_has_tags_and_has_any_of_tags(
+    tmp_path: Path,
+):
+    """pseudo_policies: governed_tags is the deduplicated union of has_tags and
+    has_any_of_tags, sorted by (tag_key, tag_value)."""
+    (tmp_path / "policies.yaml").write_text("""
+resources:
+  catalogs:
+    main:
+      policies:
+        - name: grant_tagged
+          type: grant
+          privileges: [select]
+          to: [alice]
+          has_tags:
+            pii: email
+            env: prod
+          has_any_of_tags:
+            region: eu
+            env: dev
+            pii: email
+""")
+    (row,) = _rows(
+        "pseudo_policies",
+        _state(principals={}),
+        config=load_config(tmp_path),
+    )
+    assert row["governed_tags"] == (
+        SqlStruct(fields=(("tag_key", "env"), ("tag_value", "dev"))),
+        SqlStruct(fields=(("tag_key", "env"), ("tag_value", "prod"))),
+        SqlStruct(fields=(("tag_key", "pii"), ("tag_value", "email"))),
+        SqlStruct(fields=(("tag_key", "region"), ("tag_value", "eu"))),
+    )
+
+
+def test_dumper_tables_pseudo_policies_governed_tags_wildcard_value_is_null(
+    tmp_path: Path,
+):
+    """pseudo_policies: a '*' value in has_tags or has_any_of_tags becomes a NULL
+    tag_value (key-only reference), mirroring has_tag; other values are kept."""
+    (tmp_path / "policies.yaml").write_text("""
+resources:
+  catalogs:
+    main:
+      policies:
+        - name: grant_wildcard
+          type: grant
+          privileges: [select]
+          to: [alice]
+          has_tags:
+            pii: "*"
+          has_any_of_tags:
+            env: prod
+""")
+    (row,) = _rows(
+        "pseudo_policies",
+        _state(principals={}),
+        config=load_config(tmp_path),
+    )
+    assert row["governed_tags"] == (
+        SqlStruct(fields=(("tag_key", "env"), ("tag_value", "prod"))),
+        SqlStruct(fields=(("tag_key", "pii"), ("tag_value", None))),
+    )
+
+
+def test_dumper_tables_pseudo_policies_governed_tags_empty_for_tagless_policy(
+    tmp_path: Path,
+):
+    """pseudo_policies: governed_tags is empty for a grant policy with no tag predicate."""
+    (tmp_path / "policies.yaml").write_text("""
+resources:
+  catalogs:
+    main:
+      policies:
+        - name: grant_no_tags
+          type: grant
+          privileges: [select]
+          to: [alice]
+""")
+    (row,) = _rows(
+        "pseudo_policies",
+        _state(principals={}),
+        config=load_config(tmp_path),
+    )
+    assert row["governed_tags"] == ()
 
 
 # --- governed_tags table tests ---

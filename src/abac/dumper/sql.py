@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from abac.dumper.tables import Row, RowValue, TableSpec
+from abac.dumper.tables import Row, RowValue, SqlStruct, TableSpec
 from abac.utils import quote_securable, sql_string_literal
 
 INSERT_MAX_ROWS = 1000
@@ -29,10 +29,19 @@ def render_sql_literal(value: RowValue, *, sql_type: str = "ARRAY<STRING>") -> s
     column's declared type — because a bare ``array()`` or ``array(NULL)`` carries no
     element type. A dict is a map, rendered ``map(k1, v1, k2, v2, ...)`` in insertion
     order with each key and value rendered recursively; an empty map is likewise cast
-    to ``sql_type``, because a bare ``map()`` carries no key/value types.
+    to ``sql_type``, because a bare ``map()`` carries no key/value types. A
+    ``SqlStruct`` renders as ``named_struct(name1, value1, ...)``; an array holding
+    structs is always cast to ``sql_type``, since an all-NULL struct field would
+    otherwise be typed VOID.
     """
     if value is None:
         return "NULL"
+    if isinstance(value, SqlStruct):
+        fields = ", ".join(
+            f"{sql_string_literal(name)}, {render_sql_literal(field_value)}"
+            for name, field_value in value.fields
+        )
+        return f"named_struct({fields})"
     if isinstance(value, bool):
         return "TRUE" if value else "FALSE"
     if isinstance(value, int):
@@ -47,7 +56,7 @@ def render_sql_literal(value: RowValue, *, sql_type: str = "ARRAY<STRING>") -> s
         return f"map({entries})" if value else f"CAST(map() AS {sql_type})"
     if isinstance(value, tuple):
         rendered = f"array({', '.join(render_sql_literal(v) for v in value)})"
-        if not value or None in value:
+        if not value or None in value or any(isinstance(v, SqlStruct) for v in value):
             return f"CAST({rendered} AS {sql_type})"
         return rendered
     raise TypeError(f"Unsupported row value type: {type(value).__name__}")

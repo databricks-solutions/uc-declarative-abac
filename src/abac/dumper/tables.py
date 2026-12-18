@@ -74,8 +74,22 @@ from abac.resources.securables import (
 from abac.types import PolicyType, PrincipalType, SecurableType
 from abac.utils import is_account_users_group
 
+
+@dataclass(frozen=True)
+class SqlStruct:
+    """A STRUCT row value: its ``(field_name, value)`` pairs in declaration order."""
+
+    fields: tuple[tuple[str, str | None], ...]
+
+
 RowValue = (
-    str | int | bool | tuple[str | None, ...] | dict[str, tuple[str | None, ...]] | None
+    str
+    | int
+    | bool
+    | tuple[str | None, ...]
+    | tuple[SqlStruct, ...]
+    | dict[str, tuple[str | None, ...]]
+    | None
 )
 Row = dict[str, RowValue]
 
@@ -546,6 +560,15 @@ _POLICY_TYPE_NAMES = {
 }
 
 
+def _governed_tag_structs(
+    tags: Iterable[tuple[str, str | None]],
+) -> tuple[SqlStruct, ...]:
+    """``(tag_key, tag_value)`` pairs as governed_tags column structs, in order."""
+    return tuple(
+        SqlStruct((("tag_key", key), ("tag_value", value))) for key, value in tags
+    )
+
+
 def _abac_policy_row(policy: Policy, context: DumpContext) -> Row:
     catalog_name, schema_name, _, securable_name = split_securable_name(
         policy.securable_type, policy.securable_full_name
@@ -572,6 +595,7 @@ def _abac_policy_row(policy: Policy, context: DumpContext) -> Row:
         "match_columns": tuple(
             f"{condition} AS {alias}" for alias, condition in policy.match_columns
         ),
+        "governed_tags": _governed_tag_structs(policy.governed_tags),
         "function_full_name": policy.function_name,
         "on_column": policy.on_column,
         "using_columns": tuple(policy.using_columns),
@@ -592,6 +616,21 @@ def _sort_policy_rows(rows: list[Row]) -> list[Row]:
 def _abac_policies_rows(state: ActualState, context: DumpContext) -> list[Row]:
     rows = [_abac_policy_row(policy, context) for policy in state.policies]
     return _sort_policy_rows(rows)
+
+
+def _grant_policy_governed_tags(
+    policy: GrantPolicyConfig,
+) -> tuple[tuple[str, str | None], ...]:
+    """The governed tags a grant policy's tag predicate references, mirroring
+    ``abac_policy_definitions.governed_tags``: the ``has_tags`` and ``has_any_of_tags``
+    entries, with a ``'*'`` value (rendered as ``has_tag``) as a NULL tag_value,
+    deduplicated and sorted by key then value (NULL first)."""
+    entries = {
+        (key, None if value == "*" else value)
+        for tags in (policy.has_tags, policy.has_any_of_tags)
+        for key, value in (tags or {}).items()
+    }
+    return tuple(sorted(entries, key=lambda e: (e[0], e[1] is not None, e[1] or "")))
 
 
 def _pseudo_policy_row(
@@ -632,6 +671,7 @@ def _pseudo_policy_row(
             policy.has_tags, policy.has_any_of_tags
         ),
         "match_columns": None,
+        "governed_tags": _governed_tag_structs(_grant_policy_governed_tags(policy)),
         "function_full_name": None,
         "on_column": None,
         "using_columns": None,
@@ -924,6 +964,14 @@ _POLICY_COLUMNS: tuple[ColumnSpec, ...] = (
         "ARRAY<STRING>",
         "MATCH COLUMNS conditions in order, each as '<condition> AS <alias>'. NULL "
         "for grant policies.",
+    ),
+    ColumnSpec(
+        "governed_tags",
+        "ARRAY<STRUCT<tag_key: STRING, tag_value: STRING>>",
+        "Governed tags referenced by the policy's when_condition and match_columns "
+        "(for a grant policy, its tag predicate), each as a tag_key (always set) and "
+        "tag_value; tag_value is NULL for a key-only reference. Empty when the "
+        "policy references none.",
     ),
     ColumnSpec(
         "function_full_name",

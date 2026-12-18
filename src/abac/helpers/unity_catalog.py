@@ -793,6 +793,12 @@ def _for_securable_type_from_info(info: PolicyInfo) -> SecurableType:
         return SecurableType.TABLE
 
 
+def _governed_tags_from_info(info: PolicyInfo) -> tuple[tuple[str, str | None], ...]:
+    """The ``(tag_key, tag_value)`` governed tags an SDK PolicyInfo reports, in API
+    order; empty when the field is absent."""
+    return tuple((ref.tag_key, ref.tag_value) for ref in info.governed_tags or ())
+
+
 def _normalise_policy_info(
     info: PolicyInfo,
     securable_type: SecurableType,
@@ -836,6 +842,7 @@ def _normalise_policy_info(
         using_columns=using_columns,
         comment=info.comment,
         for_securable_type=_for_securable_type_from_info(info),
+        governed_tags=_governed_tags_from_info(info),
     )
 
 

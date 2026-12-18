@@ -189,6 +189,20 @@ def test_policy_differ_old_policies_empty_when_no_replacements():
     assert diff.old_policies == {}
 
 
+def test_policy_differ_policy_equality_ignores_governed_tags():
+    """governed_tags is excluded from equality and hashing, so an actual policy that
+    UC reports with governed tags matches the desired one without them: no replace."""
+    desired = _make_policy()
+    actual = _make_policy(governed_tags=(("pii", "email"), ("geo", None)))
+
+    assert desired == actual
+    assert hash(desired) == hash(actual)
+
+    diff = compute_policy_diff({desired}, {actual}, _resolver(), _change_logger())
+    assert diff.to_replace == set()
+    assert diff.to_create == set()
+
+
 # ---------------------------------------------------------------------------
 # Unresolvable principals: per-principal drop, actual-side warning vs config-side fatal
 # ---------------------------------------------------------------------------

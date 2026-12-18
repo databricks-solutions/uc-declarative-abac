@@ -1625,7 +1625,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "databricks-sdk", specifier = ">=0.136.0" },
+    { name = "databricks-sdk", specifier = ">=0.154.0" },
     { name = "fastapi", marker = "extra == 'viewer'", specifier = ">=0.119.0" },
     { name = "httpx2", marker = "extra == 'dev'", specifier = ">=2.5.0" },
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=4.0" },

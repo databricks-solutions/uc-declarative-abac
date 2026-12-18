@@ -10,6 +10,7 @@ from databricks.sdk.service.catalog import (
     ColumnTagValueExtraction,
     FunctionArgExpression,
     FunctionArgument,
+    GovernedTagReference,
     TagIntrospectionExpression,
     TagValueExtraction,
 )
@@ -3282,6 +3283,40 @@ def test_uc_helper_fetch_actual_policies_caches_result(mock_fetch):
     assert first == second
     client.policies.list_policies.assert_called_once()
     client.statement_execution.execute_statement.assert_called_once()
+
+
+@patch("abac.helpers.unity_catalog._fetch_external_links_rows")
+def test_uc_helper_fetch_actual_policies_reads_governed_tags(mock_fetch):
+    """PolicyInfo.governed_tags map to (tag_key, tag_value) tuples in API order;
+    a None tag_value is preserved as None."""
+    mock_fetch.return_value = [["TABLE", "cat.s.t"]]
+    client = _make_mock_workspace_client()
+    info = _make_column_mask_policy_info()
+    info.governed_tags = [
+        GovernedTagReference(tag_key="pii", tag_value="email"),
+        GovernedTagReference(tag_key="geo", tag_value=None),
+    ]
+    client.policies.list_policies.return_value = iter([info])
+    helper = UnityCatalogHelper(client, WAREHOUSE_ID)
+
+    (policy,) = helper.fetch_actual_policies(["cat"])
+
+    assert policy.governed_tags == (("pii", "email"), ("geo", None))
+
+
+@patch("abac.helpers.unity_catalog._fetch_external_links_rows")
+def test_uc_helper_fetch_actual_policies_governed_tags_empty_when_absent(mock_fetch):
+    """PolicyInfo.governed_tags is None -> policy.governed_tags == ()."""
+    mock_fetch.return_value = [["TABLE", "cat.s.t"]]
+    client = _make_mock_workspace_client()
+    info = _make_column_mask_policy_info()
+    info.governed_tags = None
+    client.policies.list_policies.return_value = iter([info])
+    helper = UnityCatalogHelper(client, WAREHOUSE_ID)
+
+    (policy,) = helper.fetch_actual_policies(["cat"])
+
+    assert policy.governed_tags == ()
 
 
 # ---------------------------------------------------------------------------
