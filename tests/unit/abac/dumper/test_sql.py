@@ -5,6 +5,7 @@ from __future__ import annotations
 from abac.dumper import (
     INSERT_MAX_BYTES,
     ColumnSpec,
+    SqlStruct,
     TableSpec,
     build_create_table_sql,
     build_insert_batches,
@@ -202,6 +203,79 @@ def test_dumper_sql_render_sql_literal_preserves_map_insertion_order() -> None:
 def test_dumper_sql_render_sql_literal_none_for_map_column() -> None:
     """render_sql_literal renders None as NULL for a MAP column."""
     assert render_sql_literal(None, sql_type="MAP<STRING, ARRAY<STRING>>") == "NULL"
+
+
+# ---
+# render_sql_literal struct tests
+# ---
+
+_STRUCT_ARRAY_TYPE = "ARRAY<STRUCT<tag_key: STRING, tag_value: STRING>>"
+
+
+def test_dumper_sql_render_sql_literal_struct_renders_named_struct() -> None:
+    """render_sql_literal renders a SqlStruct as named_struct('<name>', <value>, ...),
+    with field names as string literals and None fields as NULL."""
+    value = SqlStruct((("tag_key", "k"), ("tag_value", None)))
+    assert (
+        render_sql_literal(value) == "named_struct('tag_key', 'k', 'tag_value', NULL)"
+    )
+
+
+def test_dumper_sql_render_sql_literal_struct_array_cast_to_column_type() -> None:
+    """render_sql_literal always casts an array holding structs to its column type, even
+    when no element is NULL, so the struct's field types come from the column."""
+    value = (
+        SqlStruct((("tag_key", "k1"), ("tag_value", "v1"))),
+        SqlStruct((("tag_key", "k2"), ("tag_value", None))),
+    )
+    result = render_sql_literal(value, sql_type=_STRUCT_ARRAY_TYPE)
+    assert result == (
+        f"CAST(array(named_struct('tag_key', 'k1', 'tag_value', 'v1'), "
+        f"named_struct('tag_key', 'k2', 'tag_value', NULL)) AS {_STRUCT_ARRAY_TYPE})"
+    )
+
+
+def test_dumper_sql_render_sql_literal_empty_struct_array_cast_to_column_type() -> None:
+    """render_sql_literal casts an empty array to a struct column type."""
+    result = render_sql_literal((), sql_type=_STRUCT_ARRAY_TYPE)
+    assert result == f"CAST(array() AS {_STRUCT_ARRAY_TYPE})"
+
+
+def test_dumper_sql_render_sql_literal_struct_escapes_quotes() -> None:
+    """render_sql_literal escapes quotes and backslashes in SqlStruct field values the
+    same way as any other string literal."""
+    key, tag_value = "O'Brien", 'it\'s "quoted" \\x'
+    result = render_sql_literal(SqlStruct((("tag_key", key), ("tag_value", tag_value))))
+    expected_key = sql_string_literal(key)
+    expected_value = sql_string_literal(tag_value)
+    assert result == (
+        f"named_struct('tag_key', {expected_key}, 'tag_value', {expected_value})"
+    )
+
+
+def test_dumper_sql_build_insert_statements_struct_array_column_values() -> None:
+    """build_insert_statements casts a struct array column's values to the column type,
+    and an empty one too."""
+    spec = TableSpec(
+        name="t",
+        comment="Test",
+        columns=(
+            ColumnSpec("id", "INT", "ID"),
+            ColumnSpec("tags", _STRUCT_ARRAY_TYPE, "Tags"),
+        ),
+        rows=lambda state, ctx: [],
+    )
+    rows = [
+        {"id": 1, "tags": (SqlStruct((("tag_key", "k"), ("tag_value", "v"))),)},
+        {"id": 2, "tags": ()},
+    ]
+    (stmt,) = build_insert_statements("db.t", spec, rows)
+    compact = " ".join(stmt.split())
+    assert (
+        f"(1, CAST(array(named_struct('tag_key', 'k', 'tag_value', 'v')) "
+        f"AS {_STRUCT_ARRAY_TYPE}))"
+    ) in compact
+    assert f"(2, CAST(array() AS {_STRUCT_ARRAY_TYPE}))" in compact
 
 
 # ---

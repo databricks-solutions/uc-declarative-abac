@@ -18,6 +18,11 @@ class Policy:
 
     The to/except principals may be unresolved (principal_type=UNKNOWN) when
     emitted by the compiler or fetch helper, and are resolved before diffing.
+
+    ``governed_tags`` lists the ``(tag_key, tag_value)`` governed tags the policy's
+    conditions reference, as reported by Unity Catalog (``tag_value`` is None for a
+    key-only ``has_tag`` reference). Only the fetch helper sets it; the compiler
+    leaves it empty, so it is excluded from equality and never causes a diff.
     """
 
     securable_type: SecurableType
@@ -36,6 +41,9 @@ class Policy:
     # Always TABLE for mask/filter policies; part of equality (so a change is
     # detected) but not of identity.
     for_securable_type: SecurableType = SecurableType.TABLE
+    governed_tags: tuple[tuple[str, str | None], ...] = field(
+        default=(), compare=False, kw_only=True
+    )
 
 
 @dataclass
