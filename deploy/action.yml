@@ -125,10 +125,13 @@ inputs:
     description: >-
       Scope full tag management (add, update, and remove tag assignments) to
       matching securables; subsumes ``tag-assignment-scopes``. Comma-separated
-      dotted namespace prefixes: empty (default) disables it, "*" covers all, a
-      trailing "*" is a raw name prefix ("main.*" = everything under main
-      excluding the catalog node, "main.sales*" = matching schemas and their
-      subtrees), an entry without "*" covers that node and its whole subtree
+      dotted patterns: empty (default) disables it, "*" covers all, elsewhere
+      "*" matches any characters (including none) within one name segment,
+      never across "." ("main.*" = everything under main excluding the catalog
+      node, "*_prod" = every catalog ending in _prod, "finance_*.*" =
+      everything under each finance_ catalog excluding the catalog nodes),
+      "**" is not supported.
+      Every entry covers the nodes it matches and their whole subtrees
       ("main" = the catalog and everything under it). Supersedes the
       ``enable-tag-management`` + ``manage-tags-for-namespaces`` inputs.
     required: false
@@ -136,14 +139,14 @@ inputs:
   tag-assignment-scopes:
     description: >-
       Scope tag assignment (add missing tags, update tag values) to matching
-      securables (same dotted-prefix grammar as ``tag-management-scopes``).
+      securables (same dotted-pattern grammar as ``tag-management-scopes``).
       Never removes tags — ``tag-management-scopes`` subsumes it.
     required: false
     default: ''
   privilege-management-scopes:
     description: >-
       Scope GRANT/REVOKE privilege management to matching securables (same
-      dotted-prefix grammar as ``tag-management-scopes``). Supersedes
+      dotted-pattern grammar as ``tag-management-scopes``). Supersedes
       ``enable-privilege-management`` + ``manage-privileges-for-namespaces``.
     required: false
     default: ''
@@ -194,8 +197,9 @@ inputs:
   group-creation-scopes:
     description: >-
       Scope account-group creation to matching groups by display name.
-      Comma-separated: empty (default) disables it, "*" covers all, a trailing
-      "*" is a name prefix ("team_*"), any other entry is an exact name.
+      Comma-separated: empty (default) disables it, "*" covers all, elsewhere
+      "*" matches any characters, including none ("team_*", "*_admins"),
+      "**" is not supported, any other entry is an exact name.
       Supersedes ``enable-group-creation``.
     required: false
     default: ''

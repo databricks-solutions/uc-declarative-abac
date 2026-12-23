@@ -29,16 +29,31 @@ Securable-scope patterns match a dotted `full_name` with downward inheritance:
 * - `main.sales.*`
   - All tables and below of that schema, excluding the schema node
 * - `main.salesforce*`
-  - Schemas whose name starts with `salesforce` (for example `main.salesforce_bronze`, `main.salesforce_silver`) and their subtrees
+  - Schemas whose name starts with `salesforce` (for example `main.salesforce`, `main.salesforce_bronze`, `main.salesforce_silver`) and their subtrees
+* - `main.*.orders`
+  - The `orders` table in every schema of `main`, and its columns
+* - `*_prod`
+  - Every catalog whose name ends in `_prod` (for example `finance_prod`, `sales_prod`) and its subtree, but not `finance_prod_old`
+* - `*_prod.*`
+  - Everything under each `*_prod` catalog, excluding the catalog nodes
+* - `finance_*`
+  - Every finance environment catalog (for example `finance_dev`, `finance_prod`) and its subtree
+* - `finance_*.*`
+  - Everything under each finance environment catalog, excluding the catalog nodes
+* - `finance_*.ledger`
+  - The `ledger` schema of every finance environment catalog and its subtree
+* - `*.pii`
+  - The `pii` schema of every catalog and its subtree
 * - `*`
   - Everything
 ```
 
 **Pattern rules:**
 
-- A trailing `*` is a raw name prefix match
-- An entry without `*` covers the exact node and everything beneath it
-- Wildcards are only valid as the final character: leading or middle `*` such as `*.pii` or `main.*.orders` is rejected
+- `*` matches any characters, including none, within one name segment; it never matches across a `.`
+- `*` may appear anywhere in a pattern, any number of times (for example `*prod*`)
+- `**` is not supported and is rejected
+- Every entry covers the nodes it matches and everything beneath them
 - Functions are always engine-managed and flow through regardless of scope
 
 ## Flat scopes
@@ -46,7 +61,8 @@ Securable-scope patterns match a dotted `full_name` with downward inheritance:
 Groups, governed tags, and Discovery domains use flat scopes (no hierarchy):
 
 - An entry with no `*` matches that one name exactly
-- A trailing `*` is a name prefix match (for example `team_*`)
+- `*` matches any characters, including none and including `.`, anywhere in the name (for example `team_*`, `*_admins`, or `team_*_ro`)
+- `**` is not supported and is rejected
 - `*` matches all
 
 ## Feature scope flags
@@ -130,6 +146,12 @@ abac deploy --config-dir ./configs --warehouse-id <id> \
 abac deploy --config-dir ./configs --warehouse-id <id> \
   --tag-management-scopes 'main,other' \
   --securable-creation-scopes 'main.salesforce*'
+
+# Manage tags on every finance environment's schemas and below, leaving the catalogs alone;
+# create only the reporting_* schemas of prod catalogs
+abac deploy --config-dir ./configs --warehouse-id <id> \
+  --tag-management-scopes 'finance_*.*' \
+  --securable-creation-scopes '*_prod.reporting_*'
 ```
 
 ## Domain-specific behaviour

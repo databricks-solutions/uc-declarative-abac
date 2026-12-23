@@ -53,7 +53,7 @@ Pin to a full commit SHA, with the release tag in a trailing comment, rather tha
 * - `tag-management-scopes`
   - no
   - empty
-  - Scope full tag management (add, update, remove) to matching securables; subsumes `tag-assignment-scopes`. Empty (default) disables it; `*` covers all; otherwise comma-separated dotted-prefix patterns.
+  - Scope full tag management (add, update, remove) to matching securables; subsumes `tag-assignment-scopes`. Empty (default) disables it; `*` covers all; otherwise comma-separated dotted patterns where `*` matches within one name segment (see {ref}`feature-scopes`).
 * - `tag-assignment-scopes`
   - no
   - empty
@@ -77,7 +77,7 @@ Pin to a full commit SHA, with the release tag in a trailing comment, rather tha
 * - `group-creation-scopes`
   - no
   - empty
-  - Scope creation of account groups declared under `resources.groups` to those matching by display name. Flat grammar: `*` all, `team_*` prefix, or exact name.
+  - Scope creation of account groups declared under `resources.groups` to those matching by display name. Flat grammar: `*` all, a pattern such as `team_*` or `*_admins`, or exact name.
 * - `group-modification-scopes`
   - no
   - empty

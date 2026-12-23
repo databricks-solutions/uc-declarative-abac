@@ -761,7 +761,7 @@ def test_main_fails_on_malformed_new_scope(monkeypatch):
             "--warehouse-id",
             "wh",
             "--privilege-management-scopes",
-            "main.*.orders",
+            "main.**.orders",
         ],
     )
     assert exit_code == 2
@@ -781,7 +781,7 @@ def test_main_fails_on_malformed_tag_assignment_scope(monkeypatch):
             "--warehouse-id",
             "wh",
             "--tag-assignment-scopes",
-            "ma*in",
+            "ma**in",
         ],
     )
     assert exit_code == 2
@@ -811,7 +811,7 @@ def test_main_fails_on_malformed_domain_deletion_scope():
             "--warehouse-id",
             "wh",
             "--domain-deletion-scopes",
-            "finance*legacy",
+            "finance**legacy",
         ],
     )
     assert exit_code == 2

@@ -219,16 +219,20 @@ def _add_common_run_arguments(parser: argparse.ArgumentParser) -> None:
         ),
     )
     _HIER_SCOPE_GRAMMAR = (
-        "Comma-separated dotted namespace prefixes. Empty (default) disables the "
-        "feature; '*' covers all resources; a trailing '*' is a raw name prefix "
-        "('main.*' = everything under main excluding the catalog node, "
-        "'main.sales*' = matching schemas and their subtrees); an entry without "
-        "'*' covers that node and its whole subtree ('main' = the catalog and "
-        "everything under it, but not 'maintenance')."
+        "Comma-separated dotted patterns. Empty (default) disables the feature; "
+        "'*' covers all resources; elsewhere '*' matches any characters "
+        "(including none) within one name segment, never across '.' ('main.*' "
+        "= everything under main excluding the catalog node, '*_prod' = every "
+        "catalog ending in _prod, 'finance_*.*' = everything under each "
+        "finance_ catalog excluding the catalog nodes, 'main.*.orders' = the "
+        "orders table in every schema of main); '**' is not supported. Every "
+        "entry covers the nodes it matches and their whole subtrees ('main' = "
+        "the catalog and everything under it, but not 'maintenance')."
     )
     _FLAT_SCOPE_GRAMMAR = (
         "Comma-separated names. Empty (default) disables the feature; '*' covers "
-        "all; a trailing '*' is a raw name prefix ('team_*'); any other entry is "
+        "all; elsewhere '*' matches any characters, including none ('team_*', "
+        "'*_admins', 'team_*_ro'); '**' is not supported; any other entry is "
         "an exact name."
     )
     parser.add_argument(
