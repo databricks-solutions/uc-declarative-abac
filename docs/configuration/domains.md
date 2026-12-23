@@ -63,6 +63,6 @@ Metadata updates (`--domain-modification-scopes`)
 Deletion (`--domain-deletion-scopes`)
 : Makes matching domain existence authoritative over `resources.domains`. A matching actual domain absent from that block is deleted. The scope is independent of creation and modification; it activates domain state discovery and deletion without enabling creates or updates. Deletions run child-first and require confirmation unless `--force` is set. `--force` only skips the prompt; it never authorizes deleting Glossary pages, so a domain that contains them is rejected safely.
 
-All three use the flat scope grammar, matching by governed-tag key: `*` for all, a trailing `*` for a prefix (`finance*`), or an exact key. See {ref}`feature-scopes`.
+All three use the flat scope grammar, matching by governed-tag key: `*` for all, a pattern with `*` anywhere (`finance*`, `*_pii`), or an exact key. See {ref}`feature-scopes`.
 
 An owner name that cannot be resolved fails the run. An unresolvable owner already on a domain in the workspace is reported as a non-fatal warning and skipped (suppressible with `--ignore-unresolvable-principals`).

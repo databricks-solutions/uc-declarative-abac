@@ -155,11 +155,127 @@ def test_utils_scope_comma_list_and_whitespace():
     assert not scope.matches("main")
 
 
-@pytest.mark.parametrize("bad", ["*.pii", "main.*.orders", "ma*.sales", "a**"])
-def test_utils_scope_rejects_leading_or_middle_wildcards(bad):
+@pytest.mark.parametrize("parser", [parse_hierarchical_scope, parse_flat_scope])
+@pytest.mark.parametrize("bad", ["a**", "**", "main.**"])
+def test_utils_scope_rejects_double_star(parser, bad):
     with pytest.raises(ValueError) as exc_info:
-        parse_hierarchical_scope(bad)
-    assert "final character" in str(exc_info.value)
+        parser(bad)
+    assert "'**'" in str(exc_info.value)
+
+
+def test_utils_scope_leading_star_matches_catalog_suffix_and_subtree():
+    scope = parse_hierarchical_scope("*_prod")
+    assert scope.matches("finance_prod")
+    assert scope.matches("sales_prod.orders.t")
+    assert not scope.matches("finance_prod_old")
+    assert not scope.matches("prod")
+
+
+def test_utils_scope_leading_star_with_dot_star_excludes_catalog_node():
+    scope = parse_hierarchical_scope("*_prod.*")
+    assert scope.matches("finance_prod.ledger")
+    assert scope.matches("sales_prod.orders.t")
+    assert not scope.matches("finance_prod")
+
+
+def test_utils_scope_catalog_family_star_matches_every_environment():
+    scope = parse_hierarchical_scope("finance_*")
+    assert scope.matches("finance_dev")
+    assert scope.matches("finance_prod.ledger")
+    assert not scope.matches("finance")
+    assert not scope.matches("financeops")
+
+
+def test_utils_scope_catalog_family_star_dot_star_matches_schemas_of_every_environment():
+    scope = parse_hierarchical_scope("finance_*.*")
+    assert scope.matches("finance_dev.ledger")
+    assert scope.matches("finance_prod.ledger.t")
+    assert not scope.matches("finance_dev")
+    assert not scope.matches("finance")
+
+
+def test_utils_scope_catalog_family_star_with_named_schema():
+    scope = parse_hierarchical_scope("finance_*.ledger")
+    assert scope.matches("finance_dev.ledger")
+    assert scope.matches("finance_prod.ledger.t")
+    assert not scope.matches("finance_prod.payroll")
+    assert not scope.matches("finance_prod.ledger_v2")
+
+
+def test_utils_scope_mid_wildcards_in_two_segments():
+    scope = parse_hierarchical_scope("*_prod.reporting_*")
+    assert scope.matches("sales_prod.reporting_daily")
+    assert scope.matches("sales_prod.reporting_daily.col")
+    assert not scope.matches("sales_dev.reporting_daily")
+    assert not scope.matches("sales_prod.ops")
+
+
+def test_utils_scope_leading_star_segment_matches_any_catalog():
+    scope = parse_hierarchical_scope("*.pii")
+    assert scope.matches("main.pii")
+    assert scope.matches("hr_prod.pii.t")
+    assert not scope.matches("main.pii_raw")
+    assert not scope.matches("main")
+
+
+def test_utils_scope_middle_star_matches_single_segment_only():
+    scope = parse_hierarchical_scope("main.*.orders")
+    assert scope.matches("main.sales.orders")
+    assert scope.matches("main.sales.orders.col")
+    assert not scope.matches("main.sales.orders2")
+    assert not scope.matches("main.a.b.orders")
+    assert not scope.matches("other.sales.orders")
+
+
+def test_utils_scope_star_only_segments_set_minimum_depth():
+    audit_scope = parse_hierarchical_scope("*.*.audit_*")
+    assert audit_scope.matches("main.ops.audit_log")
+    assert audit_scope.matches("main.ops.audit_log.col")
+    assert not audit_scope.matches("main.audit_log")
+    assert not audit_scope.matches("main")
+
+    depth_scope = parse_hierarchical_scope("*_prod.*.*")
+    assert depth_scope.matches("sales_prod.s.t")
+    assert not depth_scope.matches("sales_prod.s")
+    assert not depth_scope.matches("sales_prod")
+
+
+def test_utils_scope_star_within_segment_does_not_cross_dots():
+    scope = parse_hierarchical_scope("ma*s")
+    assert not scope.matches("main.sales")
+    assert scope.matches("mas")
+    assert scope.matches("mains.x")
+
+    dev_scope = parse_hierarchical_scope("*dev*")
+    assert dev_scope.matches("finance_dev")
+    assert dev_scope.matches("devtools.x")
+    assert not dev_scope.matches("main.dev")
+
+
+def test_utils_scope_multiple_stars_in_one_segment():
+    scope = parse_hierarchical_scope("*prod*")
+    assert scope.matches("prod")
+    assert scope.matches("sales_prod_eu.x")
+    assert not scope.matches("main")
+
+
+def test_utils_scope_star_matches_zero_characters():
+    assert parse_hierarchical_scope("main.salesforce*").matches("main.salesforce")
+    assert parse_hierarchical_scope("*_prod").matches("_prod")
+    assert parse_hierarchical_scope("finance_*.ledger").matches("finance_.ledger")
+
+
+def test_utils_scope_regex_metacharacters_are_literal():
+    plus_scope = parse_hierarchical_scope("a+b")
+    assert plus_scope.matches("a+b")
+    assert not plus_scope.matches("aab")
+
+    bracket_scope = parse_hierarchical_scope("x[1]")
+    assert bracket_scope.matches("x[1]")
+    assert not bracket_scope.matches("x1")
+
+    dot_scope = parse_hierarchical_scope("a.b")
+    assert not dot_scope.matches("axb")
 
 
 # ---------------------------------------------------------------------------
@@ -186,6 +302,34 @@ def test_utils_flat_scope_star_matches_all():
     assert parse_flat_scope("*").matches("anything.at.all")
 
 
+def test_utils_flat_scope_leading_and_middle_star():
+    suffix_scope = parse_flat_scope("*_admins")
+    assert suffix_scope.matches("finance_admins")
+    assert not suffix_scope.matches("finance_admins_ro")
+
+    middle_scope = parse_flat_scope("team_*_ro")
+    assert middle_scope.matches("team_a_ro")
+    assert middle_scope.matches("team_data_eng_ro")
+    assert not middle_scope.matches("team_a_rw")
+
+
+def test_utils_flat_scope_star_matches_zero_characters():
+    assert parse_flat_scope("team_*_ro").matches("team__ro")
+    assert parse_flat_scope("team_*").matches("team_")
+
+
+def test_utils_flat_scope_star_crosses_dots():
+    prefix_scope = parse_flat_scope("team*")
+    assert prefix_scope.matches("team.a")
+
+    suffix_scope = parse_flat_scope("*.email")
+    assert suffix_scope.matches("class.email")
+    assert not suffix_scope.matches("class.email_v2")
+
+    dot_star_scope = parse_flat_scope("class.*")
+    assert dot_star_scope.matches("class.name")
+
+
 # ---------------------------------------------------------------------------
 # Scope — zero-match detection + legacy equivalence
 # ---------------------------------------------------------------------------
@@ -195,6 +339,14 @@ def test_utils_scope_unmatched_entries_flags_typos():
     scope = parse_hierarchical_scope("main.sales,mian.*")
     unmatched = scope.unmatched_entries({"main", "main.sales", "main.sales.orders"})
     assert unmatched == ["mian.*"]
+
+
+def test_utils_scope_unmatched_entries_flags_unmatched_mid_wildcard():
+    scope = parse_hierarchical_scope("*_prod.*,*_qa")
+    unmatched = scope.unmatched_entries(
+        {"finance_prod", "finance_prod.ledger", "finance_dev"}
+    )
+    assert unmatched == ["*_qa"]
 
 
 def test_utils_scope_from_namespace_tokens_matches_legacy_in_namespace_scope():

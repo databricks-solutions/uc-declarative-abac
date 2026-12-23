@@ -129,7 +129,7 @@ def test_parser_help_documents_domain_management_behavior(capsys):
     assert re.search(r"Comma-\s*separated names", output)
     assert "Empty (default) disables the feature" in help_text
     assert "'*' covers all" in help_text
-    assert "a trailing '*' is a raw name prefix" in help_text
+    assert "elsewhere '*' matches any characters" in help_text
     assert "any other entry is an exact name" in help_text
 
 

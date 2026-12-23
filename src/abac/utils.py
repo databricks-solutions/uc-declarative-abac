@@ -190,27 +190,27 @@ def parse_namespace_filter(
     return frozenset(names)
 
 
+_HIERARCHICAL_WILDCARD = r"[^.]*"
+_FLAT_WILDCARD = r".*"
+_SUBTREE_SUFFIX = r"(?:\..*)?"
+
+
 @dataclass(frozen=True)
 class _ScopeEntry:
     """One parsed scope entry, retaining its source text for diagnostics.
 
-    ``is_prefix`` entries came from a trailing ``*`` and match by ``startswith``
-    on ``match_value`` (the text before the ``*``). Non-prefix entries match the
-    exact ``match_value``; for ``hierarchical`` scopes they additionally match
-    the entry's dotted subtree (downward inheritance).
+    ``pattern`` is the fully-anchored regular expression the entry matches
+    against, built by ``_compile_scope_pattern``: every ``*`` in the source is a
+    wildcard and every other character matches literally. Hierarchical entries
+    also match their dotted subtree (downward inheritance), so ``main`` matches
+    ``main.sales.orders`` while ``maintenance`` does not.
     """
 
     source: str
-    match_value: str
-    is_prefix: bool
-    hierarchical: bool
+    pattern: re.Pattern[str]
 
     def matches(self, identifier: str) -> bool:
-        if self.is_prefix:
-            return identifier.startswith(self.match_value)
-        if identifier == self.match_value:
-            return True
-        return self.hierarchical and identifier.startswith(f"{self.match_value}.")
+        return self.pattern.fullmatch(identifier) is not None
 
 
 @dataclass(frozen=True)
@@ -256,20 +256,31 @@ class Scope:
         ]
 
 
+def _compile_scope_pattern(token: str, *, hierarchical: bool) -> re.Pattern[str]:
+    """Compile a scope token into an anchored pattern, with ``*`` as wildcard.
+
+    The token is split on ``*`` and each literal piece is escaped, so regex
+    metacharacters such as ``+``, ``[`` or ``.`` always match themselves. The
+    pieces are rejoined with the wildcard for the domain: hierarchical scopes use
+    ``[^.]*`` so a ``*`` stays within one dot-separated segment, while flat scopes
+    use ``.*`` so a ``*`` may cross dots. Hierarchical patterns also accept an
+    optional dotted subtree, which provides downward inheritance.
+    """
+    wildcard = _HIERARCHICAL_WILDCARD if hierarchical else _FLAT_WILDCARD
+    body = wildcard.join(re.escape(piece) for piece in token.split("*"))
+    suffix = _SUBTREE_SUFFIX if hierarchical else ""
+    return re.compile(body + suffix)
+
+
 def _parse_scope_entry(token: str, *, hierarchical: bool) -> _ScopeEntry:
-    star_count = token.count("*")
-    if star_count == 0:
-        return _ScopeEntry(
-            source=token, match_value=token, is_prefix=False, hierarchical=hierarchical
-        )
-    if star_count > 1 or not token.endswith("*"):
+    if "**" in token:
         raise ValueError(
-            f"Invalid scope entry {token!r}: '*' is only allowed as the final "
-            f"character (e.g. 'main.*' or 'main.salesforce*'). Leading or middle "
-            f"wildcards are not supported."
+            f"Invalid scope entry {token!r}: '**' is not supported; use a single "
+            f"'*' instead."
         )
     return _ScopeEntry(
-        source=token, match_value=token[:-1], is_prefix=True, hierarchical=hierarchical
+        source=token,
+        pattern=_compile_scope_pattern(token, hierarchical=hierarchical),
     )
 
 
@@ -287,12 +298,16 @@ def _parse_scope(spec: str | None, *, hierarchical: bool) -> Scope:
 def parse_hierarchical_scope(spec: str | None) -> Scope:
     """Parse a securable-domain scope spec (dotted full names, with inheritance).
 
-    Empty/whitespace ⇒ disabled. ``"*"`` ⇒ everything. A trailing ``*`` is a raw
-    string prefix (``main.*`` ⇒ descendants of ``main``; ``main.salesforce*`` ⇒
-    the ``salesforce*`` schemas and their subtrees). An entry without ``*``
-    matches the exact node and its subtree (``main`` ⇒ the catalog and everything
-    under it, but not ``maintenance``). Wildcards are permitted only as the final
-    character; leading/middle wildcards raise ``ValueError``.
+    Empty/whitespace ⇒ disabled. ``"*"`` ⇒ everything. ``*`` may appear anywhere
+    in an entry and stands for any run of characters within a single dot-separated
+    segment; it never crosses a dot. ``main.*`` ⇒ the schemas of ``main`` and their
+    subtrees (not ``main`` itself); ``main.salesforce*`` ⇒ the ``salesforce*``
+    schemas and their subtrees; ``*_prod`` ⇒ catalogs ending in ``_prod``;
+    ``*.*.audit_*`` ⇒ three-segment names whose last segment starts with
+    ``audit_`` (and their subtrees).
+    An entry without ``*`` matches the exact node and its subtree (``main`` ⇒ the
+    catalog and everything under it, but not ``maintenance``). ``**`` is rejected
+    with ``ValueError``.
     """
     return _parse_scope(spec, hierarchical=True)
 
@@ -301,8 +316,11 @@ def parse_flat_scope(spec: str | None) -> Scope:
     """Parse a flat-domain scope spec (group display names / governed-tag names).
 
     Identifiers are atomic — dots are literal and there is no inheritance. Empty
-    ⇒ disabled; ``"*"`` ⇒ all; ``prefix*`` ⇒ names with that raw prefix; anything
-    else ⇒ that exact name. Wildcards are permitted only as the final character.
+    ⇒ disabled; ``"*"`` ⇒ all; anything else ⇒ that exact name. ``*`` may appear
+    anywhere in an entry and matches any run of characters, including dots
+    (``team_*`` ⇒ names starting ``team_``; ``*_admins`` ⇒ names ending
+    ``_admins``; ``team_*_ro`` ⇒ names with both ends fixed). ``**`` is rejected
+    with ``ValueError``.
     """
     return _parse_scope(spec, hierarchical=False)
 
@@ -319,7 +337,8 @@ def scope_from_namespace_tokens(tokens: Iterable[str]) -> Scope:
     return Scope(
         entries=tuple(
             _ScopeEntry(
-                source=token, match_value=token, is_prefix=False, hierarchical=True
+                source=token,
+                pattern=re.compile(re.escape(token) + _SUBTREE_SUFFIX),
             )
             for token in tokens
         )
